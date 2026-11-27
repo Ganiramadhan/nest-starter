@@ -4,6 +4,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -13,6 +14,19 @@ import {
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];
+
+export const LOG_LEVELS = [
+  'fatal',
+  'error',
+  'warn',
+  'log',
+  'debug',
+  'verbose',
+] as const;
+export type LogLevelName = (typeof LOG_LEVELS)[number];
+
+export const LOG_FORMATS = ['text', 'json'] as const;
+export type LogFormat = (typeof LOG_FORMATS)[number];
 
 // Anything that is not a plain integer is kept as is, so validation rejects it.
 const ToInteger = () =>
@@ -44,6 +58,19 @@ export class Env {
   @Min(1)
   @Max(65_535)
   PORT: number = 3000;
+
+  @IsIn(LOG_LEVELS)
+  LOG_LEVEL: LogLevelName = 'log';
+
+  /** Defaults to `json` in production and `text` everywhere else. */
+  @IsOptional()
+  @IsIn(LOG_FORMATS)
+  LOG_FORMAT: LogFormat;
+
+  /** Any non-empty value turns colors off. */
+  @IsOptional()
+  @IsString()
+  NO_COLOR?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -114,6 +141,9 @@ export function validateEnv(source: Record<string, unknown>): Env {
     Object.values(error.constraints ?? {}),
   );
   if (problems.length > 0) throw new EnvValidationError(problems);
+
+  // Defaults that depend on another variable.
+  env.LOG_FORMAT ??= env.NODE_ENV === 'production' ? 'json' : 'text';
 
   return env;
 }

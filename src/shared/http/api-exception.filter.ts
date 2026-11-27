@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { AbstractHttpAdapter } from '@nestjs/core';
 import { DomainError, DomainErrorKind } from '../kernel/domain-error';
+import { runWithRequestContext } from '../logging/request-context';
 import { ApiResponse } from './api-response';
 
 const DOMAIN_ERROR_STATUS: Record<DomainErrorKind, HttpStatus> = {
@@ -24,13 +25,21 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const body = this.toResponse(exception);
+    const http = host.switchToHttp();
     if (body.code >= 500) {
+      this.logError(exception, http.getRequest<{ id: string }>().id);
+    }
+    this.httpAdapter.reply(http.getResponse(), body, body.code);
+  }
+
+  private logError(exception: unknown, requestId: string): void {
+    // Errors raised while Fastify reads the request arrive without a context.
+    runWithRequestContext({ requestId }, () => {
       this.logger.error(
         exception instanceof Error ? exception.message : String(exception),
         exception instanceof Error ? exception.stack : undefined,
       );
-    }
-    this.httpAdapter.reply(host.switchToHttp().getResponse(), body, body.code);
+    });
   }
 
   private toResponse(exception: unknown): ApiResponse<never> {
