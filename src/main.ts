@@ -1,11 +1,17 @@
 import { NestFactory } from '@nestjs/core';
+import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
+import { configureApplication, createFastifyAdapter } from './app.setup';
 import { EnvValidationError } from './config/env';
 import { loadEnv } from './config/load-env';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
-  const app = await NestFactory.create(AppModule.register(env));
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule.register(env),
+    createFastifyAdapter(),
+  );
+  configureApplication(app);
   await app.listen(env.PORT, env.HOST);
 }
 

@@ -1,6 +1,4 @@
 import { DynamicModule, Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { createConfigModule } from './config/app-config.module';
 import type { Env } from './config/env';
 
@@ -10,8 +8,6 @@ export class AppModule {
     return {
       module: AppModule,
       imports: [createConfigModule(env)],
-      controllers: [AppController],
-      providers: [AppService],
     };
   }
 }
