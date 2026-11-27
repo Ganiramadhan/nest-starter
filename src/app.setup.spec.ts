@@ -1,5 +1,12 @@
 import { jest } from '@jest/globals';
-import { Body, Controller, Get, Logger, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  InternalServerErrorException,
+  Logger,
+  Post,
+} from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { IsString } from 'class-validator';
 import request from 'supertest';
@@ -32,6 +39,11 @@ class ProbeController {
   @Get('crash')
   crash(): never {
     throw new Error('connection string postgres://user:hunter2@db');
+  }
+
+  @Get('explicit-crash')
+  explicitCrash(): never {
+    throw new InternalServerErrorException('password is hunter2');
   }
 }
 
@@ -113,22 +125,25 @@ describe('shared application setup', () => {
     expect(response.body).toMatchObject({ status: false, code: 404 });
   });
 
-  it('never exposes the details of an unexpected error', async () => {
-    const error = jest
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
+  it.each(['crash', 'explicit-crash'])(
+    'never exposes the details of a server error (%s)',
+    async (route) => {
+      const error = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
 
-    const response = await request(server())
-      .get('/api/v1/probe/crash')
-      .expect(500);
+      const response = await request(server())
+        .get(`/api/v1/probe/${route}`)
+        .expect(500);
 
-    expect(response.body).toEqual({
-      status: false,
-      code: 500,
-      message: 'Internal server error',
-      data: null,
-    });
-    expect(error).toHaveBeenCalled();
-    error.mockRestore();
-  });
+      expect(response.body).toEqual({
+        status: false,
+        code: 500,
+        message: 'Internal server error',
+        data: null,
+      });
+      expect(error).toHaveBeenCalled();
+      error.mockRestore();
+    },
+  );
 });

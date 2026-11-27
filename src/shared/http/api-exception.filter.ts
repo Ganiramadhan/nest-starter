@@ -26,7 +26,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const body = this.toResponse(exception);
     const http = host.switchToHttp();
-    if (body.code >= 500) {
+    // A deliberate 503 reports an outage that is already logged at its source.
+    const expected =
+      exception instanceof HttpException &&
+      body.code === (HttpStatus.SERVICE_UNAVAILABLE as number);
+    if (body.code >= 500 && !expected) {
       this.logError(exception, http.getRequest<{ id: string }>().id);
     }
     this.httpAdapter.reply(http.getResponse(), body, body.code);
@@ -64,14 +68,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     // Anything else is a bug or an outage: its details stay in the log.
-    return this.failure(
-      HttpStatus.INTERNAL_SERVER_ERROR,
-      'Internal server error',
-    );
+    return this.internalError(HttpStatus.INTERNAL_SERVER_ERROR);
+  }
+
+  private internalError(code: number): ApiResponse<never> {
+    return this.failure(code, 'Internal server error');
   }
 
   private fromHttpException(exception: HttpException): ApiResponse<never> {
     const code = exception.getStatus();
+    // Server errors keep their message private, except for 503, which tells the
+    // client what is unavailable.
+    if (code >= 500 && code !== (HttpStatus.SERVICE_UNAVAILABLE as number)) {
+      return this.internalError(code);
+    }
     const payload = exception.getResponse();
     const detail =
       typeof payload === 'string'
