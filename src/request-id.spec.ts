@@ -3,16 +3,10 @@ import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Body, Controller, Get, Logger, Post } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Test } from '@nestjs/testing';
 import { IsInt } from 'class-validator';
 import request from 'supertest';
-import {
-  configureApplication,
-  createApplicationOptions,
-  createFastifyAdapter,
-} from './app.setup';
-import { validateEnv } from './config/env';
 import { getRequestId } from './shared/logging/request-context';
+import { createTestApp } from './testing/create-test-app';
 
 class DelayDto {
   @IsInt()
@@ -42,19 +36,10 @@ describe('request ID', () => {
   let output: string[];
 
   beforeAll(async () => {
-    const options = createApplicationOptions(
-      validateEnv({ LOG_FORMAT: 'json' }),
+    app = await createTestApp(
+      { controllers: [ProbeController] },
+      { LOG_FORMAT: 'json' },
     );
-    const moduleRef = await Test.createTestingModule({
-      controllers: [ProbeController],
-    }).compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(
-      createFastifyAdapter(),
-      options,
-    );
-    configureApplication(app);
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
   });
 
   afterAll(async () => {
@@ -108,7 +93,7 @@ describe('request ID', () => {
     const responses = await Promise.all(
       ids.map((id, index) =>
         request(server())
-          .post('/probe')
+          .post('/api/v1/probe')
           .set('x-request-id', id)
           .send({ delayMs: ids.length - index }),
       ),
@@ -143,7 +128,7 @@ describe('request ID', () => {
             host: '127.0.0.1',
             port,
             method: 'POST',
-            path: '/probe',
+            path: '/api/v1/probe',
             headers: {
               'content-type': 'application/json',
               'content-length': Buffer.byteLength(body),
@@ -171,7 +156,7 @@ describe('request ID', () => {
 
   it('adds the ID to the error log and the request log', async () => {
     await request(server())
-      .get('/probe/crash?token=secret')
+      .get('/api/v1/probe/crash?token=secret')
       .set('x-request-id', 'crash-1')
       .expect(500);
     // The request line is written after the response has been sent.
@@ -183,7 +168,7 @@ describe('request ID', () => {
     expect(entries.map((entry) => entry.message)).toEqual([
       'boom',
       expect.stringMatching(
-        /^request method=GET path=\/probe\/crash status=500 duration=\d+ms$/,
+        /^request method=GET path=\/api\/v1\/probe\/crash status=500 duration=\d+ms$/,
       ),
     ]);
     expect(output.join('')).not.toContain('secret');

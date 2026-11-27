@@ -21,6 +21,42 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ PORT })).toThrow(EnvValidationError);
   });
 
+  it('splits the CORS origin list', () => {
+    expect(
+      validateEnv({ CORS_ORIGINS: 'http://a.test:5173, https://b.test' })
+        .CORS_ORIGINS,
+    ).toEqual(['http://a.test:5173', 'https://b.test']);
+    expect(validateEnv({ CORS_ORIGINS: '*' }).CORS_ORIGINS).toEqual(['*']);
+  });
+
+  it.each(['https://a.test/', 'a.test', 'ftp://a.test', '*,https://a.test'])(
+    'rejects CORS_ORIGINS=%j',
+    (CORS_ORIGINS) => {
+      expect(() => validateEnv({ CORS_ORIGINS })).toThrow(EnvValidationError);
+    },
+  );
+
+  it.each(['yes', '1', 'TRUE'])('rejects TRUST_PROXY=%j', (TRUST_PROXY) => {
+    expect(() => validateEnv({ TRUST_PROXY })).toThrow(EnvValidationError);
+  });
+
+  it('derives defaults from NODE_ENV', () => {
+    expect(validateEnv({ NODE_ENV: 'production' })).toMatchObject({
+      LOG_FORMAT: 'json',
+      SWAGGER_ENABLED: false,
+    });
+    expect(validateEnv({})).toMatchObject({
+      LOG_FORMAT: 'text',
+      SWAGGER_ENABLED: true,
+    });
+  });
+
+  it('never repeats the rejected value in the message', () => {
+    expect(() => validateEnv({ REDIS_URL: 'http://:hunter2@host' })).toThrow(
+      /^(?![\s\S]*hunter2)/,
+    );
+  });
+
   it('reports every problem at once', () => {
     expect(() => validateEnv({ PORT: 'x', NODE_ENV: 'staging' })).toThrow(
       /NODE_ENV[\s\S]*PORT|PORT[\s\S]*NODE_ENV/,

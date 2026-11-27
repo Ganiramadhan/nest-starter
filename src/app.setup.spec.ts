@@ -1,12 +1,11 @@
 import { jest } from '@jest/globals';
 import { Body, Controller, Get, Logger, Post } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { Test } from '@nestjs/testing';
 import { IsString } from 'class-validator';
 import request from 'supertest';
-import { configureApplication, createFastifyAdapter } from './app.setup';
 import { DomainError } from './shared/kernel/domain-error';
 import { ResponseMessage } from './shared/http/response-message.decorator';
+import { createTestApp } from './testing/create-test-app';
 
 class ProbeDto {
   @IsString()
@@ -40,15 +39,7 @@ describe('shared application setup', () => {
   let app: NestFastifyApplication;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [ProbeController],
-    }).compile();
-    app = moduleRef.createNestApplication<NestFastifyApplication>(
-      createFastifyAdapter(),
-    );
-    configureApplication(app);
-    await app.init();
-    await app.getHttpAdapter().getInstance().ready();
+    app = await createTestApp({ controllers: [ProbeController] });
   });
 
   afterAll(async () => {
@@ -59,7 +50,7 @@ describe('shared application setup', () => {
 
   it('wraps a successful response and transforms the body', async () => {
     const response = await request(server())
-      .post('/probe')
+      .post('/api/v1/probe')
       .send({ label: 'a' })
       .expect(201);
 
@@ -73,7 +64,7 @@ describe('shared application setup', () => {
 
   it('lists validation errors and rejects unknown properties', async () => {
     const response = await request(server())
-      .post('/probe')
+      .post('/api/v1/probe')
       .send({ label: 1, extra: true })
       .expect(400);
 
@@ -90,7 +81,9 @@ describe('shared application setup', () => {
   });
 
   it('maps a domain error to its HTTP status', async () => {
-    const response = await request(server()).get('/probe/conflict').expect(409);
+    const response = await request(server())
+      .get('/api/v1/probe/conflict')
+      .expect(409);
 
     expect(response.body).toEqual({
       status: false,
@@ -102,7 +95,7 @@ describe('shared application setup', () => {
 
   it('keeps errors raised by Fastify in the same envelope', async () => {
     const response = await request(server())
-      .post('/probe')
+      .post('/api/v1/probe')
       .set('Content-Type', 'application/json')
       .send('{broken')
       .expect(400);
@@ -125,7 +118,9 @@ describe('shared application setup', () => {
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => {});
 
-    const response = await request(server()).get('/probe/crash').expect(500);
+    const response = await request(server())
+      .get('/api/v1/probe/crash')
+      .expect(500);
 
     expect(response.body).toEqual({
       status: false,

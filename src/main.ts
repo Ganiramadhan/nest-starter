@@ -13,10 +13,10 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.register(env),
-    createFastifyAdapter(),
+    createFastifyAdapter(env),
     createApplicationOptions(env),
   );
-  configureApplication(app);
+  await configureApplication(app, env);
   await app.listen(env.PORT, env.HOST);
 }
 

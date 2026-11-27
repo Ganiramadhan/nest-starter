@@ -9,6 +9,7 @@ import {
   Matches,
   Max,
   Min,
+  ValidateBy,
   validateSync,
 } from 'class-validator';
 
@@ -41,6 +42,36 @@ const ToBoolean = () =>
     return value as unknown;
   });
 
+const ToList = () =>
+  Transform(({ value }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : (value as unknown),
+  );
+
+// A browser sends an origin without a path or trailing slash, and CORS compares
+// it literally.
+function isOrigin(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return /^https?:$/.test(url.protocol) && url.origin === value;
+}
+
+const IsCorsOriginList = () =>
+  ValidateBy({
+    name: 'isCorsOriginList',
+    validator: {
+      validate: (value) =>
+        Array.isArray(value) &&
+        ((value.length === 1 && value[0] === '*') || value.every(isOrigin)),
+      defaultMessage: () =>
+        'CORS_ORIGINS must be "*" or a comma-separated list of origins such as https://app.example.com',
+    },
+  });
+
 /**
  * Every environment variable the application reads. This class is the only
  * place where default values are defined.
@@ -71,6 +102,38 @@ export class Env {
   @IsOptional()
   @IsString()
   NO_COLOR?: string;
+
+  /** Comma-separated origins, or `*`. Empty disables CORS. */
+  @ToList()
+  @IsCorsOriginList()
+  CORS_ORIGINS: string[] = [];
+
+  /** Requests allowed per client and route in each window. 0 disables it. */
+  @ToInteger()
+  @IsInt()
+  @Min(0)
+  RATE_LIMIT_MAX: number = 100;
+
+  @ToInteger()
+  @IsInt()
+  @Min(1)
+  RATE_LIMIT_TTL_SECONDS: number = 60;
+
+  @ToInteger()
+  @IsInt()
+  @Min(1_024)
+  BODY_LIMIT_BYTES: number = 1_048_576;
+
+  /** Enable only behind a proxy: clients can forge `X-Forwarded-For`. */
+  @ToBoolean()
+  @IsBoolean()
+  TRUST_PROXY: boolean = false;
+
+  /** Defaults to `false` in production and `true` everywhere else. */
+  @IsOptional()
+  @ToBoolean()
+  @IsBoolean()
+  SWAGGER_ENABLED: boolean;
 
   @IsString()
   @IsNotEmpty()
@@ -143,7 +206,9 @@ export function validateEnv(source: Record<string, unknown>): Env {
   if (problems.length > 0) throw new EnvValidationError(problems);
 
   // Defaults that depend on another variable.
-  env.LOG_FORMAT ??= env.NODE_ENV === 'production' ? 'json' : 'text';
+  const production = env.NODE_ENV === 'production';
+  env.LOG_FORMAT ??= production ? 'json' : 'text';
+  env.SWAGGER_ENABLED ??= !production;
 
   return env;
 }
