@@ -214,12 +214,6 @@ export class Env {
     message: 'ADMIN_PASSWORD must be between 8 and 128 characters',
   })
   ADMIN_PASSWORD?: string;
-
-  // Used by the sample `items` module. 0 disables its cache.
-  @ToInteger()
-  @IsInt()
-  @Min(0)
-  ITEMS_CACHE_TTL_SECONDS: number = 60;
 }
 
 export class EnvValidationError extends Error {

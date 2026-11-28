@@ -6,7 +6,6 @@ import { RedisModule } from './infrastructure/redis/redis.module';
 import { SystemModule } from './infrastructure/system/system.module';
 import { AuthModule } from './modules/auth';
 import { HealthModule } from './modules/health';
-import { ItemsModule } from './modules/items';
 import { UsersModule } from './modules/users';
 import { RateLimitModule } from './shared/http/rate-limit.module';
 
@@ -28,7 +27,6 @@ export class AppModule {
         HealthModule,
         UsersModule,
         AuthModule,
-        ItemsModule,
       ],
     };
   }

@@ -11,12 +11,11 @@ management, running on Fastify, PostgreSQL, and Redis.
 - User management for administrators, and a profile API for every user
 - One response envelope for success and error responses
 - Validated environment: the app refuses to start on a bad configuration
-- TypeORM with migrations; Redis that the app can run without
+- TypeORM with migrations; a Redis connection the app can run without
 - Request IDs, one log line per request, text or JSON logs
 - Security headers, CORS, rate limiting, body size limit
 - `/api/v1` routes, Swagger UI, liveness and readiness checks
 - Unit, architecture, and end-to-end tests, Docker image, GitHub Actions
-- An `items` module as a CRUD example you can remove
 
 ## Quick start
 
@@ -35,7 +34,7 @@ in `.env`. Then:
 ```bash
 docker compose up -d --wait  # PostgreSQL on 5442, Redis on 6392
 pnpm run migration:run
-pnpm run seed                # administrator and sample items; safe to repeat
+pnpm run seed                # creates the administrator; safe to repeat
 pnpm run start:dev
 ```
 
@@ -58,7 +57,6 @@ Every route requires `Authorization: Bearer <accessToken>` unless it is marked
 | `POST /api/v1/users/me/password`            | signed in | Change your password               |
 | `GET`, `POST /api/v1/users`                 | admin     | List and create users              |
 | `GET`, `PATCH`, `DELETE /api/v1/users/{id}` | admin     | Read, update, delete a user        |
-| `/api/v1/items`                             | signed in | Example CRUD                       |
 
 ```bash
 curl -s http://localhost:3000/api/v1/auth/login \
@@ -95,36 +93,35 @@ Before going to production, decide on these:
 `.env` is read at startup and never overrides real environment variables. Empty
 values count as unset. Defaults are defined only in `src/config/env.ts`.
 
-| Variable                  | Default                            | Description                                                               |
-| ------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
-| `NODE_ENV`                | `development`                      | `development`, `test`, or `production`                                    |
-| `HOST`                    | `0.0.0.0`                          | Listen address                                                            |
-| `PORT`                    | `3000`                             | Listen port                                                               |
-| `JWT_SECRET`              | **required**                       | Signing secret, at least 32 characters                                    |
-| `JWT_ACCESS_TTL_SECONDS`  | `900`                              | Access token lifetime, 60 to 86400                                        |
-| `REFRESH_TOKEN_TTL_DAYS`  | `30`                               | Refresh token lifetime, 1 to 365                                          |
-| `ADMIN_EMAIL`             | none                               | Administrator created by the seeder                                       |
-| `ADMIN_PASSWORD`          | none                               | Set together with `ADMIN_EMAIL`, 8 to 128 characters                      |
-| `CORS_ORIGINS`            | empty (CORS off)                   | Comma-separated origins, or `*`                                           |
-| `RATE_LIMIT_MAX`          | `100`                              | Requests per client and route per window; `0` turns off all rate limiting |
-| `AUTH_RATE_LIMIT_MAX`     | `10`                               | Limit for register, login, refresh, and password change                   |
-| `RATE_LIMIT_TTL_SECONDS`  | `60`                               | Rate limit window                                                         |
-| `BODY_LIMIT_BYTES`        | `1048576`                          | Largest accepted request body                                             |
-| `TRUST_PROXY`             | `false`                            | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy     |
-| `SWAGGER_ENABLED`         | `false` in production, else `true` | Serve `/api/docs`                                                         |
-| `LOG_LEVEL`               | `log`                              | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`                       |
-| `LOG_FORMAT`              | `json` in production, else `text`  | Log output format                                                         |
-| `NO_COLOR`                | empty                              | Any value turns colors off                                                |
-| `DB_HOST`                 | `localhost`                        | PostgreSQL host                                                           |
-| `DB_PORT`                 | `5442`                             | PostgreSQL port (also the Compose host port)                              |
-| `DB_USERNAME`             | `postgres`                         | PostgreSQL user                                                           |
-| `DB_PASSWORD`             | `postgres`                         | PostgreSQL password. Change it outside local development                  |
-| `DB_DATABASE`             | `nest_starter`                     | Database name                                                             |
-| `DB_MIGRATIONS_RUN`       | `false`                            | Run pending migrations at startup                                         |
-| `DB_LOG_QUERIES`          | `false`                            | Log every SQL statement, without parameters                               |
-| `DB_SLOW_QUERY_MS`        | `200`                              | Slow query threshold; `0` turns it off                                    |
-| `REDIS_URL`               | `redis://localhost:6392`           | Redis connection URL                                                      |
-| `ITEMS_CACHE_TTL_SECONDS` | `60`                               | Cache lifetime of the example module; `0` turns it off                    |
+| Variable                 | Default                            | Description                                                               |
+| ------------------------ | ---------------------------------- | ------------------------------------------------------------------------- |
+| `NODE_ENV`               | `development`                      | `development`, `test`, or `production`                                    |
+| `HOST`                   | `0.0.0.0`                          | Listen address                                                            |
+| `PORT`                   | `3000`                             | Listen port                                                               |
+| `JWT_SECRET`             | **required**                       | Signing secret, at least 32 characters                                    |
+| `JWT_ACCESS_TTL_SECONDS` | `900`                              | Access token lifetime, 60 to 86400                                        |
+| `REFRESH_TOKEN_TTL_DAYS` | `30`                               | Refresh token lifetime, 1 to 365                                          |
+| `ADMIN_EMAIL`            | none                               | Administrator created by the seeder                                       |
+| `ADMIN_PASSWORD`         | none                               | Set together with `ADMIN_EMAIL`, 8 to 128 characters                      |
+| `CORS_ORIGINS`           | empty (CORS off)                   | Comma-separated origins, or `*`                                           |
+| `RATE_LIMIT_MAX`         | `100`                              | Requests per client and route per window; `0` turns off all rate limiting |
+| `AUTH_RATE_LIMIT_MAX`    | `10`                               | Limit for register, login, refresh, and password change                   |
+| `RATE_LIMIT_TTL_SECONDS` | `60`                               | Rate limit window                                                         |
+| `BODY_LIMIT_BYTES`       | `1048576`                          | Largest accepted request body                                             |
+| `TRUST_PROXY`            | `false`                            | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy     |
+| `SWAGGER_ENABLED`        | `false` in production, else `true` | Serve `/api/docs`                                                         |
+| `LOG_LEVEL`              | `log`                              | `fatal`, `error`, `warn`, `log`, `debug`, `verbose`                       |
+| `LOG_FORMAT`             | `json` in production, else `text`  | Log output format                                                         |
+| `NO_COLOR`               | empty                              | Any value turns colors off                                                |
+| `DB_HOST`                | `localhost`                        | PostgreSQL host                                                           |
+| `DB_PORT`                | `5442`                             | PostgreSQL port (also the Compose host port)                              |
+| `DB_USERNAME`            | `postgres`                         | PostgreSQL user                                                           |
+| `DB_PASSWORD`            | `postgres`                         | PostgreSQL password. Change it outside local development                  |
+| `DB_DATABASE`            | `nest_starter`                     | Database name                                                             |
+| `DB_MIGRATIONS_RUN`      | `false`                            | Run pending migrations at startup                                         |
+| `DB_LOG_QUERIES`         | `false`                            | Log every SQL statement, without parameters                               |
+| `DB_SLOW_QUERY_MS`       | `200`                              | Slow query threshold; `0` turns it off                                    |
+| `REDIS_URL`              | `redis://localhost:6392`           | Redis connection URL                                                      |
 
 Docker Compose also reads `COMPOSE_PROJECT_NAME` (default `nest-starter`, which
 prefixes container and volume names), `REDIS_PORT` (default `6392`; update
@@ -158,7 +155,7 @@ src/
   main.ts            Startup
   app.module.ts      Root module
   app.setup.ts       HTTP setup shared by main.ts and the tests
-  seed.ts            Initial data
+  seed.ts            First administrator
   config/            Environment schema and loading
   shared/
     kernel/          Pure TypeScript contracts: errors, clock, IDs, pagination, roles
@@ -168,7 +165,6 @@ src/
   modules/
     auth/            Login, tokens, guards
     users/           Accounts and user management
-    items/           Example module
     health/          Liveness and readiness
   testing/           Helper for HTTP-level unit tests
 test/
@@ -215,7 +211,7 @@ Simple technical modules, such as `health`, do not need every layer.
 
 ## Adding a module
 
-Copy the shape of `src/modules/items`. For a module called `orders`:
+Use `src/modules/users` as the reference. For a module called `orders`:
 
 1. `domain/`: the entity with its rules, and errors that extend `DomainError`
    with a `kind` (`invalid`, `unauthorized`, `forbidden`, `not_found`,
@@ -241,28 +237,13 @@ Copy the shape of `src/modules/items`. For a module called `orders`:
 10. Add `test/e2e/orders.e2e-spec.ts`, then run `pnpm run check` and
     `pnpm run test:e2e`.
 
-## Removing the `items` module
-
-1. Delete `src/modules/items/`, `test/e2e/items.e2e-spec.ts`, and
-   `src/infrastructure/database/migrations/1795801081470-CreateItems.ts`.
-2. In `src/app.module.ts`, remove the `ItemsModule` import and entry.
-3. In `src/seed.ts`, remove the `seedItems` import and the sample data block.
-4. Remove `ITEMS_CACHE_TTL_SECONDS` from `src/config/env.ts`, `.env.example`,
-   and this README.
-5. Run `pnpm run format`, `pnpm run check`, and `pnpm run test:e2e`.
-
-A database that already ran the migration keeps its `items` table. Drop the
-table by hand, or recreate a disposable development database.
-
-`SystemModule` and Redis stay: authentication and health checks use them.
-
 ## Responses and errors
 
 ```json
 {
   "status": true,
   "code": 200,
-  "message": "Item retrieved successfully",
+  "message": "Profile retrieved successfully",
   "data": {}
 }
 ```
@@ -299,7 +280,7 @@ The details of a 500 are only logged. Unknown body properties are rejected, and
 ## Logging
 
 - One line per request:
-  `request method=GET path=/api/v1/items status=200 duration=4ms`. Query strings
+  `request method=GET path=/api/v1/users status=200 duration=4ms`. Query strings
   and bodies are not logged. Successful `/health/*` requests are skipped.
 - Send `x-request-id` (1 to 128 characters of `A-Z a-z 0-9 . _ : -`) or one is
   generated. It is returned in the response and added to log entries written
@@ -320,9 +301,10 @@ The details of a 500 are only logged. Unknown body properties are rejected, and
 
 Health routes have no prefix, need no token, and are not rate limited.
 
-Without Redis the app starts and keeps working; only caching stops. The item
-cache is best effort: a failed invalidation, or a read that races a write, can
-serve a stale item until `ITEMS_CACHE_TTL_SECONDS` passes.
+No feature stores data in Redis yet. The connection is ready for your own
+features: inject `REDIS_CLIENT` into an adapter in a module's `infrastructure`,
+behind a port. Commands fail fast while Redis is down, so handle their errors.
+The app starts and keeps working without it.
 
 Rate limit counters live in memory, so each instance counts separately and they
 reset on restart. Limits apply per client IP and route, and only to routes that
@@ -372,8 +354,7 @@ docker compose --profile app down
 ```
 
 The `app` service reads `.env`, but always sets `NODE_ENV=production`, runs
-migrations at startup, and connects to the Compose PostgreSQL and Redis. In
-production the seeder creates only the administrator, not sample items.
+migrations at startup, and connects to the Compose PostgreSQL and Redis.
 
 Outside Compose, apply migrations with the image before starting it, or set
 `DB_MIGRATIONS_RUN=true` on a single instance:
