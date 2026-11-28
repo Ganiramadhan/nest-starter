@@ -1,0 +1,13 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "extensionsToTreatAsEsm": [".ts"],
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "testRegex": "test/architecture/.*\\.spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": [
+      "ts-jest",
+      { "useESM": true, "tsconfig": "<rootDir>/tsconfig.jest.json" }
+    ]
+  }
+}
