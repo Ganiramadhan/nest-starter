@@ -1,5 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { EnvValidationError, validateEnv } from './env';
+import { EnvValidationError, validateEnv as validateStrict } from './env';
+
+const JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
+
+// Supplies the one required variable, so each test states only what it checks.
+const validateEnv = (source: Record<string, string>) =>
+  validateStrict({ JWT_SECRET, ...source });
 
 describe('validateEnv', () => {
   it('applies defaults to missing and empty variables', () => {
@@ -40,6 +46,24 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ TRUST_PROXY })).toThrow(EnvValidationError);
   });
 
+  it.each([undefined, '', 'too-short'])(
+    'refuses to start with JWT_SECRET=%j',
+    (secret) => {
+      expect(() => validateStrict({ JWT_SECRET: secret })).toThrow(
+        /JWT_SECRET is required/,
+      );
+    },
+  );
+
+  it('requires the admin variables to be set together', () => {
+    expect(() => validateEnv({ ADMIN_EMAIL: 'a@example.com' })).toThrow(
+      /must be set together/,
+    );
+    expect(() => validateEnv({ ADMIN_PASSWORD: 'long-enough' })).toThrow(
+      /must be set together/,
+    );
+  });
+
   it('derives defaults from NODE_ENV', () => {
     expect(validateEnv({ NODE_ENV: 'production' })).toMatchObject({
       LOG_FORMAT: 'json',
@@ -52,9 +76,12 @@ describe('validateEnv', () => {
   });
 
   it('never repeats the rejected value in the message', () => {
-    expect(() => validateEnv({ REDIS_URL: 'http://:hunter2@host' })).toThrow(
-      /^(?![\s\S]*hunter2)/,
-    );
+    expect(() =>
+      validateEnv({
+        REDIS_URL: 'http://:hunter2@host',
+        JWT_SECRET: 'hunter2',
+      }),
+    ).toThrow(/^(?![\s\S]*hunter2)/);
   });
 
   it('reports every problem at once', () => {
@@ -65,10 +92,10 @@ describe('validateEnv', () => {
 });
 
 describe('documented defaults', () => {
-  const defaults = validateEnv({}) as unknown as Record<
-    string,
-    string | number | boolean | undefined
-  >;
+  // JWT_SECRET has no default.
+  const { JWT_SECRET: _required, ...defaults } = validateEnv(
+    {},
+  ) as unknown as Record<string, string | number | boolean | undefined>;
 
   it('keeps .env.example in sync with the code', () => {
     const documented = [

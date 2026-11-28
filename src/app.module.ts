@@ -4,6 +4,7 @@ import type { Env } from './config/env';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { SystemModule } from './infrastructure/system/system.module';
+import { AuthModule } from './modules/auth';
 import { HealthModule } from './modules/health';
 import { ItemsModule } from './modules/items';
 import { UsersModule } from './modules/users';
@@ -18,6 +19,7 @@ export class AppModule {
         createConfigModule(env),
         RateLimitModule.register({
           max: env.RATE_LIMIT_MAX,
+          authMax: env.AUTH_RATE_LIMIT_MAX,
           ttlSeconds: env.RATE_LIMIT_TTL_SECONDS,
         }),
         DatabaseModule.register(env),
@@ -25,6 +27,7 @@ export class AppModule {
         SystemModule,
         HealthModule,
         UsersModule,
+        AuthModule,
         ItemsModule,
       ],
     };

@@ -13,7 +13,11 @@ export async function createTestApp(
   metadata: ModuleMetadata,
   variables: Record<string, string> = {},
 ): Promise<NestFastifyApplication> {
-  const env = validateEnv({ NODE_ENV: 'test', ...variables });
+  const env = validateEnv({
+    NODE_ENV: 'test',
+    JWT_SECRET: 'test-secret-that-is-at-least-32-characters',
+    ...variables,
+  });
   const moduleRef = await Test.createTestingModule(metadata).compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
     createFastifyAdapter(env),

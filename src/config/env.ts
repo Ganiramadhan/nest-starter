@@ -1,14 +1,17 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Length,
   Matches,
   Max,
   Min,
+  MinLength,
   ValidateBy,
   validateSync,
 } from 'class-validator';
@@ -176,6 +179,43 @@ export class Env {
   })
   REDIS_URL: string = 'redis://localhost:6392';
 
+  /** Required on purpose: a default secret would let anyone forge tokens. */
+  @IsString()
+  @MinLength(32, {
+    message:
+      'JWT_SECRET is required and must be at least 32 characters (try: openssl rand -base64 48)',
+  })
+  JWT_SECRET: string;
+
+  @ToInteger()
+  @IsInt()
+  @Min(60)
+  @Max(86_400)
+  JWT_ACCESS_TTL_SECONDS: number = 900;
+
+  @ToInteger()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  REFRESH_TOKEN_TTL_DAYS: number = 30;
+
+  /** Limit for sign-up, login, refresh, and password changes. */
+  @ToInteger()
+  @IsInt()
+  @Min(1)
+  AUTH_RATE_LIMIT_MAX: number = 10;
+
+  /** Set together with `ADMIN_PASSWORD` to let the seeder create an admin. */
+  @IsOptional()
+  @IsEmail({}, { message: 'ADMIN_EMAIL must be a valid email address' })
+  ADMIN_EMAIL?: string;
+
+  @IsOptional()
+  @Length(8, 128, {
+    message: 'ADMIN_PASSWORD must be between 8 and 128 characters',
+  })
+  ADMIN_PASSWORD?: string;
+
   // Used by the sample `items` module. 0 disables its cache.
   @ToInteger()
   @IsInt()
@@ -209,6 +249,9 @@ export function validateEnv(source: Record<string, unknown>): Env {
   const problems = validateSync(env).flatMap((error) =>
     Object.values(error.constraints ?? {}),
   );
+  if (Boolean(env.ADMIN_EMAIL) !== Boolean(env.ADMIN_PASSWORD)) {
+    problems.push('ADMIN_EMAIL and ADMIN_PASSWORD must be set together');
+  }
   if (problems.length > 0) throw new EnvValidationError(problems);
 
   // Defaults that depend on another variable.

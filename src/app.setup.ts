@@ -112,6 +112,7 @@ function setUpApiDocs(app: NestFastifyApplication): void {
       'Every response uses the { status, code, message, data } envelope.',
     )
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
   SwaggerModule.setup(DOCS_PATH, app, () =>
     SwaggerModule.createDocument(app, config),

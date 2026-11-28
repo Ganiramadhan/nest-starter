@@ -4,9 +4,10 @@ import { AppModule } from './app.module';
 import { createApplicationOptions } from './app.setup';
 import { loadEnv } from './config/load-env';
 import { seedItems } from './modules/items';
+import { seedAdmin } from './modules/users';
 import { formatLog } from './shared/logging/format-log';
 
-/** Inserts sample data through the use cases, so business rules apply. */
+/** Inserts initial data through the use cases, so business rules apply. */
 async function seed(): Promise<void> {
   const env = loadEnv();
   const app = await NestFactory.createApplicationContext(
@@ -16,7 +17,23 @@ async function seed(): Promise<void> {
 
   try {
     const logger = new Logger('Seed');
-    logger.log(formatLog('seed_items', { ...(await seedItems(app)) }));
+
+    if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD) {
+      const admin = await seedAdmin(app, {
+        email: env.ADMIN_EMAIL,
+        password: env.ADMIN_PASSWORD,
+      });
+      logger.log(formatLog('seed_admin', { result: admin }));
+    } else {
+      logger.warn(
+        formatLog('seed_admin', { result: 'skipped_not_configured' }),
+      );
+    }
+
+    // Sample data has no place in a production database.
+    if (env.NODE_ENV !== 'production') {
+      logger.log(formatLog('seed_items', { ...(await seedItems(app)) }));
+    }
   } finally {
     await app.close();
   }

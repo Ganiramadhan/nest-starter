@@ -21,9 +21,12 @@ import { VerifyCredentialsUseCase } from './application/use-cases/verify-credent
 import { TypeOrmUserRepository } from './infrastructure/persistence/typeorm-user.repository';
 import { UserOrmEntity } from './infrastructure/persistence/user.orm-entity';
 import { ScryptPasswordHasher } from './infrastructure/security/scrypt-password-hasher';
+import { ProfileController } from './presentation/profile.controller';
+import { UsersController } from './presentation/users.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([UserOrmEntity])],
+  controllers: [ProfileController, UsersController],
   providers: [
     {
       provide: USER_REPOSITORY,

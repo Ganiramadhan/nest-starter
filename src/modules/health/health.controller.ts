@@ -8,6 +8,7 @@ import {
 import { ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiEnvelope, ApiErrors } from '../../shared/http/api-docs.decorators';
+import { Public } from '../../shared/http/auth.decorators';
 import { ResponseMessage } from '../../shared/http/response-message.decorator';
 import { HealthService } from './health.service';
 
@@ -33,6 +34,7 @@ class ReadinessResponse {
 }
 
 @ApiTags('Health')
+@Public()
 @SkipThrottle()
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
 export class HealthController {

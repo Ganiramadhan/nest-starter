@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   ApiEnvelope,
   ApiErrors,
@@ -36,10 +36,12 @@ const {
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
   TOO_MANY_REQUESTS,
+  UNAUTHORIZED,
 } = HttpStatus;
 
 @ApiTags('Items')
-@ApiErrors(TOO_MANY_REQUESTS, INTERNAL_SERVER_ERROR)
+@ApiBearerAuth()
+@ApiErrors(UNAUTHORIZED, TOO_MANY_REQUESTS, INTERNAL_SERVER_ERROR)
 @Controller('items')
 export class ItemController {
   constructor(
