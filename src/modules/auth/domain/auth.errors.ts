@@ -9,6 +9,14 @@ export class InvalidCredentialsError extends DomainError {
   }
 }
 
+export class AccountUnavailableError extends DomainError {
+  readonly kind = 'unauthorized';
+
+  constructor() {
+    super('This account is no longer available');
+  }
+}
+
 export class InvalidAccessTokenError extends DomainError {
   readonly kind = 'unauthorized';
 

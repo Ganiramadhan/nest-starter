@@ -27,7 +27,6 @@ services:
       timeout: 3s
       retries: 10
 
-  # The production image. Starts only with: docker compose --profile app up
   app:
     profiles: ['app']
     build: .
@@ -35,20 +34,18 @@ services:
       - path: .env
         required: false
     environment:
-      # Inside the Compose network, services are reached by name.
       PORT: '3000'
       DB_HOST: postgres
       DB_PORT: '5432'
       REDIS_URL: redis://redis:6379
       DB_MIGRATIONS_RUN: 'true'
+      DB_SSL: 'false'
       NODE_ENV: production
     ports:
       - '127.0.0.1:${APP_PORT:-3000}:3000'
     depends_on:
       postgres:
         condition: service_healthy
-      # The application works without Redis, so it does not wait for it to be
-      # healthy.
       redis:
         condition: service_started
 

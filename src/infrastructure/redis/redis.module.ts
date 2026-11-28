@@ -16,10 +16,9 @@ const COMMAND_TIMEOUT_MS = 1_000;
       provide: REDIS_CLIENT,
       inject: [ConfigService, RedisFailureLogger],
       useFactory: (config: AppConfig, failures: RedisFailureLogger) => {
-        // Commands fail fast during an outage instead of queueing. Keep
-        // `lazyConnect` off: with the offline queue disabled, the command that
-        // triggers a lazy connection would fail.
+        // Fail fast. `lazyConnect` would break the first command without a queue.
         const client = new Redis(config.get('REDIS_URL', { infer: true }), {
+          keyPrefix: config.get('REDIS_KEY_PREFIX', { infer: true }),
           enableOfflineQueue: false,
           maxRetriesPerRequest: 1,
           commandTimeout: COMMAND_TIMEOUT_MS,

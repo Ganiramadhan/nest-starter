@@ -22,18 +22,15 @@ import { REQUEST_ID_HEADER, resolveRequestId } from './shared/http/request-id';
 import { ResponseInterceptor } from './shared/http/response.interceptor';
 import { AppLogger } from './shared/logging/app-logger';
 
-// Shared by main.ts and the tests, so all of them run the same application.
-
 const API_PREFIX = 'api';
 export const DOCS_PATH = 'api/docs';
 
-/** Served at the root, without the API prefix and version. */
 const UNPREFIXED_ROUTES = ['health/live', 'health/ready'];
 
 export function createFastifyAdapter(env: Env): FastifyAdapter {
   return new FastifyAdapter({
     bodyLimit: env.BODY_LIMIT_BYTES,
-    trustProxy: env.TRUST_PROXY,
+    trustProxy: env.TRUST_PROXY.length > 0 ? env.TRUST_PROXY : false,
     // The incoming header is validated here instead of being trusted as is.
     requestIdHeader: false,
     genReqId: (request: IncomingMessage) =>
@@ -41,7 +38,6 @@ export function createFastifyAdapter(env: Env): FastifyAdapter {
   });
 }
 
-/** Passed when the app is created, so startup messages use the same format. */
 export function createApplicationOptions(env: Env): NestApplicationOptions {
   return {
     logger: new AppLogger({
@@ -90,8 +86,7 @@ async function registerSecurity(
 ): Promise<void> {
   await app.register(fastifyHelmet, {
     contentSecurityPolicy: {
-      // Upgrading requests to HTTPS would break Swagger UI over plain HTTP.
-      // HTTPS is enforced where TLS terminates.
+      // Upgrading to HTTPS would break Swagger UI over plain HTTP.
       directives: { upgradeInsecureRequests: null },
     },
   });

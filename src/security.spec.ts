@@ -111,6 +111,32 @@ describe('security, versioning, and API docs', () => {
     expect(response.headers['retry-after']).toBeDefined();
   });
 
+  it('ignores X-Forwarded-For from a client that is not a trusted proxy', async () => {
+    const server = await start({ TRUST_PROXY: '10.0.0.0/8' });
+    const from = (ip: string) =>
+      request(server).get('/api/v1/probe').set('X-Forwarded-For', ip);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await from(`6.6.6.${attempt}`).expect(200);
+    }
+    await from('6.6.6.9').expect(429);
+  });
+
+  it('cannot be bypassed by forging addresses before a trusted proxy', async () => {
+    const server = await start({ TRUST_PROXY: 'loopback' });
+    // The proxy appends the address it saw to whatever the client sent.
+    const through = (forged: string, client: string) =>
+      request(server)
+        .get('/api/v1/probe')
+        .set('X-Forwarded-For', `${forged}, ${client}`);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await through(`6.6.6.${attempt}`, '203.0.113.9').expect(200);
+    }
+    await through('6.6.6.9', '203.0.113.9').expect(429);
+    await through('6.6.6.9', '203.0.113.10').expect(200);
+  });
+
   it('rejects a body larger than the limit', async () => {
     const server = await start({ BODY_LIMIT_BYTES: '1024' });
 
@@ -137,6 +163,29 @@ describe('security, versioning, and API docs', () => {
       created['400'].content['application/json'].schema.properties,
     ).toHaveProperty('errors');
     expect(body.components.schemas).toHaveProperty('ProbeDto');
+
+    const listed =
+      body.paths['/api/v1/probe'].get.responses['200'].content[
+        'application/json'
+      ].schema;
+    expect(listed.required).toContain('meta');
+    expect(listed.properties.data).toEqual({
+      type: 'array',
+      items: { $ref: '#/components/schemas/ProbeDto' },
+    });
+    expect(listed.properties.meta).toEqual({
+      $ref: '#/components/schemas/PaginationMeta',
+    });
+    expect(
+      Object.keys(body.components.schemas.PaginationMeta.properties),
+    ).toEqual([
+      'page',
+      'limit',
+      'total',
+      'totalPages',
+      'hasNext',
+      'hasPrevious',
+    ]);
   });
 
   it('can disable the API docs', async () => {

@@ -28,7 +28,6 @@ export interface UserChanges {
   isActive?: boolean;
 }
 
-/** Emails are compared and stored in lowercase. */
 export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
 }
@@ -59,7 +58,6 @@ function checkName(value: string): string {
   return name;
 }
 
-/** Immutable: every instance satisfies the business rules. */
 export class User {
   private constructor(private readonly state: Readonly<UserSnapshot>) {}
 
@@ -85,7 +83,6 @@ export class User {
     });
   }
 
-  /** Rebuilds a user that was validated before it was stored. */
   static restore(snapshot: UserSnapshot): User {
     return new User({ ...snapshot });
   }
@@ -144,6 +141,10 @@ export class User {
   }
   get updatedAt() {
     return this.state.updatedAt;
+  }
+
+  get isAdministrator() {
+    return this.role === 'admin' && this.isActive;
   }
 
   toSnapshot(): UserSnapshot {

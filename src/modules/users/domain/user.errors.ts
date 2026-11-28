@@ -13,6 +13,14 @@ export class WrongCurrentPasswordError extends DomainError {
   }
 }
 
+export class AdministratorRequiredError extends DomainError {
+  readonly kind = 'forbidden';
+
+  constructor() {
+    super('Only an active administrator can do this');
+  }
+}
+
 export class UserNotFoundError extends DomainError {
   readonly kind = 'not_found';
 

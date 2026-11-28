@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { TransactionManager } from '../../src/infrastructure/database/transaction-manager';
 import {
   bearer,
   PASSWORD,
@@ -118,6 +119,13 @@ describe('authentication and user management (e2e)', () => {
       ).toEqual([201, 409, 409, 409, 409]);
     });
 
+    it('rejects a null byte at login without failing', async () => {
+      await request(server())
+        .post('/api/v1/auth/login')
+        .send({ email: 'a\u0000@example.com', password: PASSWORD })
+        .expect(401);
+    });
+
     it('answers a wrong password and an unknown email alike', async () => {
       const email = uniqueEmail();
       await signUp(app, email);
@@ -147,14 +155,17 @@ describe('authentication and user management (e2e)', () => {
     it('lets only one of two concurrent exchanges succeed', async () => {
       const session = await signUp(app);
 
-      const statuses = (
-        await Promise.all([
-          refresh(session.refreshToken),
-          refresh(session.refreshToken),
-        ])
-      ).map(({ status }) => status);
+      const responses = await Promise.all([
+        refresh(session.refreshToken),
+        refresh(session.refreshToken),
+      ]);
 
-      expect(statuses.sort((a, b) => a - b)).toEqual([200, 401]);
+      expect(
+        responses.map(({ status }) => status).sort((a, b) => a - b),
+      ).toEqual([200, 401]);
+      // The second request counts as reuse, which also ends the new session.
+      const winner = responses.find(({ status }) => status === 200)!;
+      await refresh((winner.body.data as Session).refreshToken).expect(401);
     });
 
     it('stops working after logout', async () => {
@@ -167,6 +178,129 @@ describe('authentication and user management (e2e)', () => {
 
       await refresh(session.refreshToken).expect(401);
     });
+  });
+
+  describe('transactions', () => {
+    it('rolls back every write when the work fails', async () => {
+      const session = await signUp(app);
+      const { id } = await profileOf(session);
+      const transactions = app.get(TransactionManager);
+      const count = async () =>
+        (
+          await app
+            .get(DataSource)
+            .query('SELECT id FROM sessions WHERE user_id = $1', [id])
+        ).length;
+
+      await expect(
+        transactions.run(async () => {
+          await transactions.manager.query(
+            'DELETE FROM sessions WHERE user_id = $1',
+            [id],
+          );
+          throw new Error('boom');
+        }),
+      ).rejects.toThrow('boom');
+
+      await expect(count()).resolves.toBe(1);
+    });
+
+    it('refuses a lock that would be released at once', async () => {
+      const transactions = app.get(TransactionManager);
+
+      await expect(transactions.lock('probe')).rejects.toThrow(
+        'needs an active unit of work',
+      );
+      await expect(
+        transactions.run(() => transactions.lock('probe')),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  // Regressions for races. Passing does not prove there are none.
+  describe('concurrent changes', () => {
+    const ROUNDS = 10;
+    const pause = (milliseconds: number) =>
+      new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+    it('never lets two administrators remove each other', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const first = await signInAsAdmin(app);
+        const second = await signInAsAdmin(app);
+        const ids = [(await profileOf(first)).id, (await profileOf(second)).id];
+        const demote = (actor: Session, id: string) =>
+          request(server())
+            .patch(`/api/v1/users/${id}`)
+            .set(bearer(actor))
+            .send({ role: 'user' });
+
+        await Promise.all([demote(first, ids[1]), demote(second, ids[0])]);
+
+        const administrators = await app
+          .get(DataSource)
+          .query("SELECT id FROM users WHERE id = ANY($1) AND role = 'admin'", [
+            ids,
+          ]);
+        expect(administrators).toHaveLength(1);
+      }
+    });
+
+    it('leaves no session when logout meets an exchange', async () => {
+      for (let round = 0; round < ROUNDS * 2; round += 1) {
+        const session = await signUp(app);
+        const { id } = await profileOf(session);
+
+        await Promise.all([
+          refresh(session.refreshToken),
+          pause(round % 8).then(() =>
+            request(server())
+              .post('/api/v1/auth/logout')
+              .send({ refreshToken: session.refreshToken }),
+          ),
+        ]);
+
+        await expect(
+          app
+            .get(DataSource)
+            .query(
+              'SELECT id FROM sessions WHERE user_id = $1 AND rotated_at IS NULL',
+              [id],
+            ),
+        ).resolves.toEqual([]);
+      }
+    });
+
+    it.each(['refresh', 'login'])(
+      'never fails with 500 when a user is deleted during %s',
+      async (action) => {
+        for (let round = 0; round < ROUNDS * 2; round += 1) {
+          const email = uniqueEmail();
+          const session = await signUp(app, email);
+          const { id } = await profileOf(session);
+          const attempt =
+            action === 'refresh'
+              ? refresh(session.refreshToken)
+              : request(server())
+                  .post('/api/v1/auth/login')
+                  .send({ email, password: PASSWORD });
+          // Spread the deletion over the time the other request takes.
+          const delay =
+            action === 'refresh' ? round % 12 : 20 + (round % 20) * 6;
+
+          const [first, deletion] = await Promise.all([
+            attempt,
+            pause(delay).then(() =>
+              request(server())
+                .delete(`/api/v1/users/${id}`)
+                .set(bearer(admin)),
+            ),
+          ]);
+
+          expect([200, 401]).toContain(first.status);
+          expect(deletion.status).toBe(200);
+        }
+      },
+    );
   });
 
   describe('profile', () => {
@@ -212,8 +346,8 @@ describe('authentication and user management (e2e)', () => {
         .get('/api/v1/users?limit=1')
         .set(bearer(admin))
         .expect(200);
-      expect(list.body.data.items[0].id).toBe(id);
-      expect(list.body.data.total).toBeGreaterThan(1);
+      expect(list.body.data[0].id).toBe(id);
+      expect(list.body.meta.total).toBeGreaterThan(1);
 
       await request(server())
         .patch(`/api/v1/users/${id}`)
@@ -234,6 +368,56 @@ describe('authentication and user management (e2e)', () => {
         .set(bearer(admin))
         .expect(404);
     });
+
+    it('pages through users without gaps or repeats', async () => {
+      const [{ total }] = await app
+        .get(DataSource)
+        .query('SELECT count(*)::int AS total FROM users');
+      const fetchPage = async (query: string) =>
+        (
+          await request(server())
+            .get(`/api/v1/users?${query}`)
+            .set(bearer(admin))
+            .expect(200)
+        ).body as {
+          data: { id: string }[];
+          meta: Record<string, number | boolean>;
+        };
+      const totalPages = Math.ceil(total / 100);
+      const ids: string[] = [];
+
+      for (let page = 1; page <= totalPages; page += 1) {
+        const body = await fetchPage(`limit=100&page=${page}`);
+        expect(body.meta).toEqual({
+          page,
+          limit: 100,
+          total,
+          totalPages: totalPages,
+          hasNext: page < totalPages,
+          hasPrevious: page > 1,
+        });
+        ids.push(...body.data.map(({ id }) => id));
+      }
+
+      expect(new Set(ids).size).toBe(total);
+      expect((await fetchPage('')).meta).toMatchObject({ page: 1, limit: 10 });
+    });
+
+    it.each(['1000000', String(Number.MAX_SAFE_INTEGER)])(
+      'answers page %s with an empty list',
+      async (page) => {
+        const response = await request(server())
+          .get(`/api/v1/users?page=${page}&limit=100`)
+          .set(bearer(admin))
+          .expect(200);
+
+        expect(response.body.data).toEqual([]);
+        expect(response.body.meta).toMatchObject({
+          hasNext: false,
+          hasPrevious: true,
+        });
+      },
+    );
 
     it('rejects an email that belongs to another user', async () => {
       const email = uniqueEmail();

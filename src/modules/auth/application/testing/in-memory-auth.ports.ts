@@ -3,9 +3,24 @@ import type { Account, AccountDirectory } from '../ports/account-directory';
 import type { RefreshTokenGenerator } from '../ports/refresh-token-generator';
 import type { SessionRepository } from '../ports/session.repository';
 import type { Session } from '../../domain/session';
+import type { UnitOfWork } from '../../../../shared/kernel/unit-of-work';
+
+/** Runs one unit of work at a time, like the per-user lock does. No rollback. */
+export function serialUnitOfWork(): UnitOfWork {
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    run: <T>(work: () => Promise<T>): Promise<T> => {
+      const result = queue.then(work);
+      queue = result.catch(() => {});
+      return result;
+    },
+  };
+}
 
 export class InMemorySessionRepository implements SessionRepository {
   readonly rows = new Map<string, Session>();
+
+  async lockUser(): Promise<void> {}
 
   async insert(session: Session): Promise<void> {
     this.rows.set(session.tokenHash, { ...session });
@@ -23,18 +38,18 @@ export class InMemorySessionRepository implements SessionRepository {
     return true;
   }
 
-  async deleteByTokenHash(tokenHash: string): Promise<void> {
-    this.rows.delete(tokenHash);
+  async deleteFamily(familyId: string): Promise<void> {
+    this.deleteWhere((session) => session.familyId === familyId);
   }
 
   async deleteAllForUser(userId: string): Promise<void> {
     this.deleteWhere((session) => session.userId === userId);
   }
 
-  async deleteExpiredForUser(userId: string, now: Date): Promise<void> {
-    this.deleteWhere(
-      (session) => session.userId === userId && session.expiresAt <= now,
-    );
+  async deleteExpired(now: Date): Promise<number> {
+    const before = this.rows.size;
+    this.deleteWhere((session) => session.expiresAt <= now);
+    return before - this.rows.size;
   }
 
   private deleteWhere(matches: (session: Session) => boolean): void {
@@ -69,12 +84,15 @@ export class InMemoryAccountDirectory implements AccountDirectory {
       : undefined;
   }
 
+  async hold(id: string): Promise<Account | undefined> {
+    return this.findById(id);
+  }
+
   async findById(id: string): Promise<Account | undefined> {
     return this.accounts.get(id);
   }
 }
 
-/** Unsigned on purpose: the real signature is tested with the JWT adapter. */
 export const fakeAccessTokens: AccessTokens = {
   ttlSeconds: 900,
   issue: async (claims) => JSON.stringify(claims),

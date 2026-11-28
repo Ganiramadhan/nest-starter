@@ -1,25 +1,31 @@
 import { applyDecorators, HttpStatus, Type } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import type { ApiResponseSchemaHost } from '@nestjs/swagger';
+import { PaginationMeta } from './pagination';
 
 type SchemaObject = ApiResponseSchemaHost['schema'];
 
 interface EnvelopeOptions {
   status?: HttpStatus;
   description?: string;
-  /** Wraps the model in `{ items, total, limit, offset }`. */
   paginated?: boolean;
 }
 
-function envelope(code: number, success: boolean, data: SchemaObject) {
+function envelope(
+  code: number,
+  success: boolean,
+  data: SchemaObject,
+  meta?: SchemaObject,
+) {
   return {
     type: 'object',
-    required: ['status', 'code', 'message', 'data'],
+    required: ['status', 'code', 'message', 'data', ...(meta ? ['meta'] : [])],
     properties: {
       status: { type: 'boolean', example: success },
       code: { type: 'integer', example: code },
       message: { type: 'string' },
       data,
+      ...(meta && { meta }),
     },
   } satisfies SchemaObject;
 }
@@ -30,34 +36,42 @@ const NULL_DATA: SchemaObject = {
   example: null,
 };
 
-/** Documents a successful response. Omit `model` when `data` is null. */
+const reference = (model: Type<unknown>) => ({ $ref: getSchemaPath(model) });
+
+function dataSchema(
+  model: Type<unknown> | undefined,
+  paginated: boolean,
+): SchemaObject {
+  if (!model) return NULL_DATA;
+  return paginated
+    ? { type: 'array', items: reference(model) }
+    : { allOf: [reference(model)] };
+}
+
+/** Omit `model` when `data` is null. */
 export function ApiEnvelope(
   model?: Type<unknown>,
-  { status = HttpStatus.OK, description, paginated }: EnvelopeOptions = {},
+  {
+    status = HttpStatus.OK,
+    description,
+    paginated = false,
+  }: EnvelopeOptions = {},
 ) {
-  let data: SchemaObject = NULL_DATA;
-  if (model) {
-    const item = { $ref: getSchemaPath(model) };
-    data = paginated
-      ? {
-          type: 'object',
-          required: ['items', 'total', 'limit', 'offset'],
-          properties: {
-            items: { type: 'array', items: item },
-            total: { type: 'integer' },
-            limit: { type: 'integer' },
-            offset: { type: 'integer' },
-          },
-        }
-      : { allOf: [item] };
-  }
-
+  const models = [
+    ...(model ? [model] : []),
+    ...(paginated ? [PaginationMeta] : []),
+  ];
   return applyDecorators(
-    ...(model ? [ApiExtraModels(model)] : []),
+    ...(models.length > 0 ? [ApiExtraModels(...models)] : []),
     ApiResponse({
       status,
       description,
-      schema: envelope(status, true, data),
+      schema: envelope(
+        status,
+        true,
+        dataSchema(model, paginated),
+        paginated ? reference(PaginationMeta) : undefined,
+      ),
     }),
   );
 }
@@ -73,7 +87,6 @@ const ERROR_DESCRIPTIONS: Partial<Record<HttpStatus, string>> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: 'A required dependency is unavailable',
 };
 
-/** Documents error responses, which share the envelope. */
 export function ApiErrors(...statuses: HttpStatus[]) {
   return applyDecorators(
     ...statuses.map((status) => {

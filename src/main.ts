@@ -34,7 +34,6 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((error: unknown) => {
-  // A configuration mistake needs a readable message, not a stack trace.
   console.error(error instanceof EnvValidationError ? error.message : error);
   process.exit(1);
 });

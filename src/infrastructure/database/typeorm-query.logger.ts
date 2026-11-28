@@ -11,10 +11,7 @@ function singleLine(query: string): string {
     : line;
 }
 
-/**
- * Logs SQL text only, never the bound parameters, which may hold personal data
- * or secrets.
- */
+/** Never logs parameters: they may hold personal data or secrets. */
 export class TypeOrmQueryLogger implements TypeOrmLogger {
   private readonly logger = new Logger('Database');
 

@@ -1,11 +1,12 @@
 import type { Clock } from '../../../../shared/kernel/clock';
 import type { IdGenerator } from '../../../../shared/kernel/id-generator';
 import type { Role } from '../../../../shared/kernel/role';
+import type { UnitOfWork } from '../../../../shared/kernel/unit-of-work';
 import { assertAcceptablePassword } from '../../domain/password';
 import { User } from '../../domain/user';
-import { EmailTakenError } from '../../domain/user.errors';
 import type { PasswordHasher } from '../ports/password-hasher';
 import type { UserRepository } from '../ports/user.repository';
+import { requireAdministrator } from '../require-administrator';
 
 interface CreateUserInput {
   email: string;
@@ -20,9 +21,14 @@ export class CreateUserUseCase {
     private readonly hasher: PasswordHasher,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async execute({ password, ...input }: CreateUserInput): Promise<User> {
+  /** Pass `actorId` when an administrator creates the user for someone else. */
+  async execute(
+    { password, ...input }: CreateUserInput,
+    actorId?: string,
+  ): Promise<User> {
     assertAcceptablePassword(password);
     const user = User.create({
       ...input,
@@ -31,9 +37,15 @@ export class CreateUserUseCase {
       now: this.clock.now(),
     });
 
-    if (await this.users.findByEmail(user.email)) throw new EmailTakenError();
-
-    await this.users.insert(user);
+    if (actorId === undefined) {
+      await this.users.insert(user);
+    } else {
+      // Hashing is slow, so it happens before the lock is taken.
+      await this.unitOfWork.run(async () => {
+        await requireAdministrator(this.users, actorId);
+        await this.users.insert(user);
+      });
+    }
     return user;
   }
 }

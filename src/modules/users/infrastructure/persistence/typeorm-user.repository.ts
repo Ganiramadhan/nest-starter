@@ -1,4 +1,9 @@
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
+import {
+  isConstraintViolation,
+  PostgresErrorCode,
+} from '../../../../infrastructure/database/postgres-errors';
+import type { TransactionManager } from '../../../../infrastructure/database/transaction-manager';
 import type { Page, Pagination } from '../../../../shared/kernel/pagination';
 import type { UserRepository } from '../../application/ports/user.repository';
 import type { User } from '../../domain/user';
@@ -6,17 +11,18 @@ import { EmailTakenError } from '../../domain/user.errors';
 import { toDomain, toOrm } from './user.mapper';
 import { USER_EMAIL_CONSTRAINT, UserOrmEntity } from './user.orm-entity';
 
-const UNIQUE_VIOLATION = '23505';
-
 export class TypeOrmUserRepository implements UserRepository {
-  constructor(private readonly rows: Repository<UserOrmEntity>) {}
+  constructor(private readonly database: TransactionManager) {}
+
+  private get rows(): Repository<UserOrmEntity> {
+    return this.database.repository(UserOrmEntity);
+  }
 
   async insert(user: User): Promise<void> {
     await this.translateConflict(() => this.rows.insert(toOrm(user)));
   }
 
-  // The revision in the WHERE clause is an optimistic lock: without it, a stale
-  // write could silently reactivate a user that was just deactivated.
+  // Optimistic lock: stops a stale write, e.g. reactivating a user.
   async update(user: User): Promise<boolean> {
     const { id, revision, ...fields } = toOrm(user);
     const result = await this.translateConflict(() =>
@@ -35,32 +41,45 @@ export class TypeOrmUserRepository implements UserRepository {
     return row ? toDomain(row) : undefined;
   }
 
+  // `FOR KEY SHARE` blocks deletion but not ordinary updates.
+  async findByIdAndHold(id: string): Promise<User | undefined> {
+    const row = await this.rows.findOne({
+      where: { id },
+      lock: { mode: 'for_key_share' },
+    });
+    return row ? toDomain(row) : undefined;
+  }
+
+  async lockAdministration(): Promise<void> {
+    await this.database.lock('users:administration');
+  }
+
   async findByEmail(email: string): Promise<User | undefined> {
     const row = await this.rows.findOneBy({ email });
     return row ? toDomain(row) : undefined;
   }
 
-  async findPage({ limit, offset }: Pagination): Promise<Page<User>> {
+  async findPage({ page, limit }: Pagination): Promise<Page<User>> {
     const [rows, total] = await this.rows.findAndCount({
       order: { createdAt: 'DESC', id: 'DESC' },
       take: limit,
-      skip: offset,
+      skip: (page - 1) * limit,
     });
-    return { items: rows.map(toDomain), total, limit, offset };
+    return { items: rows.map(toDomain), total, page, limit };
   }
 
   private async translateConflict<T>(write: () => Promise<T>): Promise<T> {
     try {
       return await write();
     } catch (error) {
-      if (error instanceof QueryFailedError) {
-        const { code, constraint } = error.driverError as {
-          code?: string;
-          constraint?: string;
-        };
-        if (code === UNIQUE_VIOLATION && constraint === USER_EMAIL_CONSTRAINT) {
-          throw new EmailTakenError();
-        }
+      if (
+        isConstraintViolation(
+          error,
+          PostgresErrorCode.uniqueViolation,
+          USER_EMAIL_CONSTRAINT,
+        )
+      ) {
+        throw new EmailTakenError();
       }
       throw error;
     }

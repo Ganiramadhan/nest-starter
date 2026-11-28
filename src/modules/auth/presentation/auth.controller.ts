@@ -33,9 +33,9 @@ const {
 export class AuthController {
   constructor(
     private readonly registerUser: RegisterUseCase,
-    private readonly login: LoginUseCase,
+    private readonly loginUser: LoginUseCase,
     private readonly refreshSession: RefreshSessionUseCase,
-    private readonly logout: LogoutUseCase,
+    private readonly logoutSession: LogoutUseCase,
   ) {}
 
   @Post('register')
@@ -55,8 +55,10 @@ export class AuthController {
   @ApiOperation({ summary: 'Exchange credentials for tokens' })
   @ApiEnvelope(TokenResponse)
   @ApiErrors(UNAUTHORIZED)
-  async signIn(@Body() body: LoginDto) {
-    return toTokenResponse(await this.login.execute(body.email, body.password));
+  async login(@Body() body: LoginDto) {
+    return toTokenResponse(
+      await this.loginUser.execute(body.email, body.password),
+    );
   }
 
   @Post('refresh')
@@ -75,9 +77,9 @@ export class AuthController {
   @Post('logout')
   @HttpCode(OK)
   @ResponseMessage('Logged out successfully')
-  @ApiOperation({ summary: 'End the session of a refresh token' })
+  @ApiOperation({ summary: 'End the login of a refresh token' })
   @ApiEnvelope()
-  async signOut(@Body() body: RefreshTokenDto): Promise<void> {
-    await this.logout.execute(body.refreshToken);
+  async logout(@Body() body: RefreshTokenDto): Promise<void> {
+    await this.logoutSession.execute(body.refreshToken);
   }
 }

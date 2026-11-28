@@ -1,7 +1,7 @@
 import type { CreateUserUseCase } from '../../application/use-cases/create-user.use-case';
 import { EmailTakenError } from '../../domain/user.errors';
 
-/** Idempotent: an existing user with this email is left untouched. */
+/** Idempotent. */
 export async function seedAdminUser(
   createUser: CreateUserUseCase,
   credentials: { email: string; password: string },

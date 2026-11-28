@@ -9,7 +9,7 @@ import {
 import { AbstractHttpAdapter } from '@nestjs/core';
 import { DomainError, DomainErrorKind } from '../kernel/domain-error';
 import { runWithRequestContext } from '../logging/request-context';
-import { ApiResponse } from './api-response';
+import type { ResponseEnvelope } from './response-envelope';
 
 const DOMAIN_ERROR_STATUS: Record<DomainErrorKind, HttpStatus> = {
   invalid: HttpStatus.BAD_REQUEST,
@@ -48,7 +48,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     });
   }
 
-  private toResponse(exception: unknown): ApiResponse<never> {
+  private toResponse(exception: unknown): ResponseEnvelope<never> {
     if (exception instanceof DomainError) {
       return this.failure(
         DOMAIN_ERROR_STATUS[exception.kind],
@@ -69,18 +69,16 @@ export class ApiExceptionFilter implements ExceptionFilter {
       return this.failure(statusCode, message ?? 'Bad request');
     }
 
-    // Anything else is a bug or an outage: its details stay in the log.
     return this.internalError(HttpStatus.INTERNAL_SERVER_ERROR);
   }
 
-  private internalError(code: number): ApiResponse<never> {
+  private internalError(code: number): ResponseEnvelope<never> {
     return this.failure(code, 'Internal server error');
   }
 
-  private fromHttpException(exception: HttpException): ApiResponse<never> {
+  private fromHttpException(exception: HttpException): ResponseEnvelope<never> {
     const code = exception.getStatus();
-    // Server errors keep their message private, except for 503, which tells the
-    // client what is unavailable.
+    // Server error details stay private, except for 503.
     if (code >= 500 && code !== (HttpStatus.SERVICE_UNAVAILABLE as number)) {
       return this.internalError(code);
     }
@@ -96,7 +94,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     return this.failure(code, detail ?? exception.message);
   }
 
-  private failure(code: number, message: string): ApiResponse<never> {
+  private failure(code: number, message: string): ResponseEnvelope<never> {
     return { status: false, code, message, data: null };
   }
 }

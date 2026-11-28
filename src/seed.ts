@@ -6,7 +6,6 @@ import { loadEnv } from './config/load-env';
 import { seedAdmin } from './modules/users';
 import { formatLog } from './shared/logging/format-log';
 
-/** Creates the first administrator through a use case, so business rules apply. */
 async function seed(): Promise<void> {
   const env = loadEnv();
   const app = await NestFactory.createApplicationContext(

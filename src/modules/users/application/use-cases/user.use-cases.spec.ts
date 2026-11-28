@@ -1,5 +1,7 @@
 import { jest } from '@jest/globals';
+import { User } from '../../domain/user';
 import {
+  AdministratorRequiredError,
   EmailTakenError,
   InvalidUserError,
   SelfAdministrationError,
@@ -24,7 +26,7 @@ describe('user use cases', () => {
   const clock = { now: () => new Date('2030-01-01T00:00:00.000Z') };
   const ids = { generate: () => `user-${(sequence += 1)}` };
   const create = (email: string, password = 'correct-password') =>
-    new CreateUserUseCase(users, fakeHasher, clock, ids).execute({
+    new CreateUserUseCase(users, fakeHasher, clock, ids, unitOfWork).execute({
       email,
       password,
       name: 'Someone',
@@ -36,11 +38,25 @@ describe('user use cases', () => {
     actor: string,
     id: string,
     changes: { email?: string; name?: string; isActive?: boolean },
-  ) => new UpdateUserUseCase(users, clock).execute(actor, id, changes);
+  ) =>
+    new UpdateUserUseCase(users, clock, unitOfWork).execute(actor, id, changes);
+  const remove = (actor: string, id: string) =>
+    new DeleteUserUseCase(users, unitOfWork).execute(actor, id);
+  // No transactions or locks here: the e2e tests cover concurrency.
+  const unitOfWork = { run: <T>(work: () => Promise<T>) => work() };
 
   beforeEach(() => {
     users = new InMemoryUserRepository();
     sequence = 0;
+    const administrator = User.create({
+      id: 'admin',
+      email: 'admin@example.com',
+      name: 'Admin',
+      passwordHash: 'hashed:admin-password',
+      role: 'admin',
+      now: clock.now(),
+    });
+    users.rows.set(administrator.id, administrator);
   });
 
   it('stores only the hash of the password', async () => {
@@ -146,15 +162,67 @@ describe('user use cases', () => {
     it('stops users from deleting themselves', async () => {
       await create('a@example.com');
 
-      await expect(
-        new DeleteUserUseCase(users).execute('user-1', 'user-1'),
-      ).rejects.toThrow(SelfAdministrationError);
+      await expect(remove('user-1', 'user-1')).rejects.toThrow(
+        SelfAdministrationError,
+      );
     });
 
     it('fails for an unknown user', async () => {
+      await expect(remove('admin', 'missing')).rejects.toThrow(
+        UserNotFoundError,
+      );
+    });
+  });
+
+  // The route guard has already passed: the actor lost their rights after it.
+  describe('an actor who is no longer an administrator', () => {
+    beforeEach(async () => {
+      await create('a@example.com');
+      await create('b@example.com');
+    });
+
+    it('cannot change the access of others', async () => {
       await expect(
-        new DeleteUserUseCase(users).execute('admin', 'missing'),
-      ).rejects.toThrow(UserNotFoundError);
+        update('user-1', 'user-2', { isActive: false }),
+      ).rejects.toThrow(AdministratorRequiredError);
+      expect(users.rows.get('user-2')!.isActive).toBe(true);
+    });
+
+    it('cannot create users', async () => {
+      const useCase = new CreateUserUseCase(
+        users,
+        fakeHasher,
+        clock,
+        ids,
+        unitOfWork,
+      );
+
+      await expect(
+        useCase.execute(
+          {
+            email: 'c@example.com',
+            name: 'Someone',
+            password: 'correct-password',
+            role: 'admin',
+          },
+          'user-1',
+        ),
+      ).rejects.toThrow(AdministratorRequiredError);
+      expect(await users.findByEmail('c@example.com')).toBeUndefined();
+    });
+
+    it('cannot rename others', async () => {
+      await expect(
+        update('user-1', 'user-2', { email: 'taken-over@example.com' }),
+      ).rejects.toThrow(AdministratorRequiredError);
+      expect(users.rows.get('user-2')!.email).toBe('b@example.com');
+    });
+
+    it('cannot delete others', async () => {
+      await expect(remove('user-1', 'user-2')).rejects.toThrow(
+        AdministratorRequiredError,
+      );
+      expect(users.rows.has('user-2')).toBe(true);
     });
   });
 

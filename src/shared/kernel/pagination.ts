@@ -1,6 +1,7 @@
 export interface Pagination {
+  /** Starts at 1. */
+  page: number;
   limit: number;
-  offset: number;
 }
 
 export interface Page<T> extends Pagination {

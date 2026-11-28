@@ -1,5 +1,4 @@
-// Creates a temporary database, migrates it, runs the e2e specs against real
-// PostgreSQL and Redis, and drops the database again. Needs `pnpm run build`.
+// Runs the e2e specs on a temporary database. Needs `pnpm run build`.
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
@@ -23,6 +22,7 @@ async function main() {
     port: env.DB_PORT,
     user: env.DB_USERNAME,
     password: env.DB_PASSWORD,
+    ssl: env.DB_SSL ? { rejectUnauthorized: true } : false,
     database: 'postgres',
   });
   await admin.connect();
@@ -39,6 +39,8 @@ async function main() {
       DB_MIGRATIONS_RUN: 'false',
       DB_LOG_QUERIES: 'false',
       REDIS_URL: redisUrl.toString(),
+      // Rate limit counters of an earlier run must not affect this one.
+      REDIS_KEY_PREFIX: `${databaseName}:`,
       LOG_LEVEL: 'fatal',
       LOG_FORMAT: 'text',
       CORS_ORIGINS: '',

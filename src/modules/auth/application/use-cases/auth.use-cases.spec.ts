@@ -8,11 +8,13 @@ import {
   InMemoryAccountDirectory,
   InMemorySessionRepository,
   sequentialRefreshTokens,
+  serialUnitOfWork,
 } from '../testing/in-memory-auth.ports';
 import { TokenIssuer } from '../token-issuer';
 import { AuthenticateUseCase } from './authenticate.use-case';
 import { LoginUseCase } from './login.use-case';
 import { LogoutUseCase } from './logout.use-case';
+import { PurgeExpiredSessionsUseCase } from './purge-expired-sessions.use-case';
 import { RefreshSessionUseCase } from './refresh-session.use-case';
 import { RegisterUseCase } from './register.use-case';
 
@@ -34,6 +36,7 @@ describe('auth use cases', () => {
     sessions = new InMemorySessionRepository();
     accounts = new InMemoryAccountDirectory();
     const refreshTokens = sequentialRefreshTokens();
+    const unitOfWork = serialUnitOfWork();
     const clock = { now: () => now };
     let id = 0;
     const issuer = new TokenIssuer(
@@ -52,8 +55,9 @@ describe('auth use cases', () => {
       refreshTokens,
       issuer,
       clock,
+      unitOfWork,
     );
-    logout = new LogoutUseCase(sessions, refreshTokens);
+    logout = new LogoutUseCase(sessions, accounts, refreshTokens, unitOfWork);
     authenticate = new AuthenticateUseCase(fakeAccessTokens, accounts);
   });
 
@@ -124,6 +128,51 @@ describe('auth use cases', () => {
         InvalidRefreshTokenError,
       );
     }
+  });
+
+  // Regression: the winner's session survived reuse detection.
+  it('leaves no session when one token is exchanged concurrently', async () => {
+    const first = await start();
+    const insert = sessions.insert.bind(sessions);
+    sessions.insert = async (session) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await insert(session);
+    };
+
+    const results = await Promise.allSettled([
+      refresh.execute(first.refreshToken),
+      refresh.execute(first.refreshToken),
+    ]);
+
+    expect(results.map(({ status }) => status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect(sessions.rows.size).toBe(0);
+  });
+
+  it('purges expired sessions of every user', async () => {
+    await start();
+    now = new Date(now.getTime() + 30 * DAY);
+    await login.execute(credentials.email, credentials.password);
+
+    const purge = new PurgeExpiredSessionsUseCase(sessions, { now: () => now });
+
+    await expect(purge.execute()).resolves.toBe(1);
+    expect(sessions.rows.size).toBe(1);
+  });
+
+  it('ends the newer token too when logout meets an exchange', async () => {
+    const first = await start();
+    const other = await login.execute(credentials.email, credentials.password);
+    const second = await refresh.execute(first.refreshToken);
+
+    await logout.execute(first.refreshToken);
+
+    await expect(refresh.execute(second.refreshToken)).rejects.toThrow(
+      InvalidRefreshTokenError,
+    );
+    await expect(refresh.execute(other.refreshToken)).resolves.toBeDefined();
   });
 
   it('rejects an expired refresh token', async () => {

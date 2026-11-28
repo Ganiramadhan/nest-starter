@@ -26,6 +26,19 @@ describe('application foundation (e2e)', () => {
     await expect(redis.ping()).resolves.toBe('PONG');
   });
 
+  it('limits statements and idle transactions', async () => {
+    const database = app.get(DataSource);
+
+    for (const setting of [
+      'statement_timeout',
+      'idle_in_transaction_session_timeout',
+    ]) {
+      await expect(database.query(`SHOW ${setting}`)).resolves.toEqual([
+        { [setting]: '30s' },
+      ]);
+    }
+  });
+
   it('has entities that match the migrations', async () => {
     const changes = await app
       .get(DataSource)
@@ -108,6 +121,29 @@ describe('rate limiting (e2e)', () => {
       .expect(429);
   });
 
+  it('shares counters between instances through Redis', async () => {
+    // A route that the other tests of this block leave alone.
+    const variables = { RATE_LIMIT_MAX: '5', AUTH_RATE_LIMIT_MAX: '2' };
+    const other = await startApp(variables);
+    const logout = (target: NestFastifyApplication) =>
+      request(target.getHttpServer())
+        .post('/api/v1/auth/logout')
+        .send({ refreshToken: 'unknown' });
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await logout(attempt % 2 ? other : app).expect(200);
+    }
+    await logout(app).expect(429);
+    const blocked = await logout(other).expect(429);
+
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    const keys = await app
+      .get<Redis>(REDIS_CLIENT)
+      .keys(`${process.env.REDIS_KEY_PREFIX}ratelimit:*`);
+    expect(keys.length).toBeGreaterThan(0);
+    await other.close();
+  });
+
   it('never limits health checks', async () => {
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await request(server()).get('/health/ready').expect(200);
@@ -155,6 +191,23 @@ describe('outages (e2e)', () => {
       checks: { database: 'up', redis: 'down' },
     });
     await signUp(app);
+    await app.close();
+  });
+
+  it('keeps limiting requests without Redis', async () => {
+    const app = await startApp({
+      REDIS_URL: 'redis://127.0.0.1:1',
+      AUTH_RATE_LIMIT_MAX: '2',
+      RATE_LIMIT_MAX: '5',
+    });
+    const login = () =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: 'nobody@example.com', password: 'wrong-password' });
+
+    await login().expect(401);
+    await login().expect(401);
+    await login().expect(429);
     await app.close();
   });
 

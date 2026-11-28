@@ -1,10 +1,7 @@
 import { posix } from 'node:path';
 import ts from 'typescript';
 
-/**
- * The dependency rules of the project. File paths are relative to `src/` and use
- * forward slashes.
- */
+/** Paths are relative to `src/`, with forward slashes. */
 
 type Layer =
   'kernel' | 'domain' | 'application' | 'infrastructure' | 'presentation';
@@ -41,11 +38,26 @@ function locate(path: string): Location {
   return { area: 'root' };
 }
 
-/** Every module specifier a file depends on, type-only imports included. */
 function importsOf(source: string): string[] {
   return ts
     .preProcessFile(source, true, true)
     .importedFiles.map((file) => file.fileName);
+}
+
+const FLAT_MODULES = ['health'];
+
+const STORAGE_PACKAGES = /^(typeorm|@nestjs\/typeorm|pg|ioredis)(\/|$)/;
+
+// A file outside the four layers would escape every rule below.
+function checkPlacement(file: string): string | undefined {
+  const { area, module, layer } = locate(file);
+  if (area !== 'modules' || layer || FLAT_MODULES.includes(module!)) {
+    return undefined;
+  }
+  const isModuleRootFile = /^modules\/[^/]+\/(index|[^/]+\.module)\.ts$/;
+  return isModuleRootFile.test(file)
+    ? undefined
+    : `module files belong in ${MODULE_LAYERS.join(', ')}`;
 }
 
 function checkImport(file: string, specifier: string): string | undefined {
@@ -57,8 +69,7 @@ function checkImport(file: string, specifier: string): string | undefined {
   const to = targetPath ? locate(targetPath) : undefined;
   const sameModule = to?.module !== undefined && to.module === from.module;
 
-  // Inner layers are pure TypeScript: an allow list, so that no framework,
-  // library, or Node API can slip in.
+  // Inner layers use an allow list: no packages or Node APIs.
   if (from.layer === 'kernel') {
     return to?.layer === 'kernel'
       ? undefined
@@ -77,6 +88,9 @@ function checkImport(file: string, specifier: string): string | undefined {
   }
 
   if (!targetPath || !to) {
+    if (from.layer === 'presentation' && STORAGE_PACKAGES.test(specifier)) {
+      return 'presentation must not access storage directly';
+    }
     return specifier.startsWith('src/')
       ? 'use relative imports: path aliases are not configured'
       : undefined;
@@ -95,7 +109,10 @@ function checkImport(file: string, specifier: string): string | undefined {
   if (from.area === 'shared' && to.area === 'infrastructure') {
     return 'shared must not depend on infrastructure';
   }
-  if (from.layer === 'presentation' && to.layer === 'infrastructure') {
+  if (
+    from.layer === 'presentation' &&
+    (to.layer === 'infrastructure' || to.area === 'infrastructure')
+  ) {
     return 'presentation must not import infrastructure';
   }
   if (
@@ -109,8 +126,10 @@ function checkImport(file: string, specifier: string): string | undefined {
 }
 
 export function findViolations(file: string, source: string): string[] {
-  return importsOf(source).flatMap((specifier) => {
+  const misplaced = checkPlacement(file);
+  const imports = importsOf(source).flatMap((specifier) => {
     const reason = checkImport(file, specifier);
     return reason ? [`src/${file} imports "${specifier}": ${reason}`] : [];
   });
+  return misplaced ? [`src/${file}: ${misplaced}`, ...imports] : imports;
 }

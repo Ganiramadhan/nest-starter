@@ -2,14 +2,16 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import type { AppConfig } from '../../config/app-config.module';
+import { TransactionManager } from '../../infrastructure/database/transaction-manager';
 import { Clock, CLOCK } from '../../shared/kernel/clock';
 import { ID_GENERATOR, IdGenerator } from '../../shared/kernel/id-generator';
+import { UNIT_OF_WORK, UnitOfWork } from '../../shared/kernel/unit-of-work';
 import {
   CreateUserUseCase,
   GetUserUseCase,
+  HoldUserUseCase,
   UsersModule,
   VerifyCredentialsUseCase,
 } from '../users';
@@ -30,9 +32,11 @@ import { TokenIssuer } from './application/token-issuer';
 import { AuthenticateUseCase } from './application/use-cases/authenticate.use-case';
 import { LoginUseCase } from './application/use-cases/login.use-case';
 import { LogoutUseCase } from './application/use-cases/logout.use-case';
+import { PurgeExpiredSessionsUseCase } from './application/use-cases/purge-expired-sessions.use-case';
 import { RefreshSessionUseCase } from './application/use-cases/refresh-session.use-case';
 import { RegisterUseCase } from './application/use-cases/register.use-case';
 import { UsersAccountDirectory } from './infrastructure/accounts/users-account-directory';
+import { SessionCleanupJob } from './infrastructure/jobs/session-cleanup.job';
 import { SessionOrmEntity } from './infrastructure/persistence/session.orm-entity';
 import { TypeOrmSessionRepository } from './infrastructure/persistence/typeorm-session.repository';
 import { JwtAccessTokens } from './infrastructure/tokens/jwt-access-tokens';
@@ -61,18 +65,24 @@ const DAY_MS = 86_400_000;
     { provide: APP_GUARD, useClass: RolesGuard },
     {
       provide: SESSION_REPOSITORY,
-      inject: [getRepositoryToken(SessionOrmEntity)],
-      useFactory: (rows: Repository<SessionOrmEntity>) =>
-        new TypeOrmSessionRepository(rows),
+      inject: [TransactionManager],
+      useFactory: (database: TransactionManager) =>
+        new TypeOrmSessionRepository(database),
     },
     {
       provide: ACCOUNT_DIRECTORY,
-      inject: [CreateUserUseCase, GetUserUseCase, VerifyCredentialsUseCase],
+      inject: [
+        CreateUserUseCase,
+        GetUserUseCase,
+        HoldUserUseCase,
+        VerifyCredentialsUseCase,
+      ],
       useFactory: (
         create: CreateUserUseCase,
         get: GetUserUseCase,
+        hold: HoldUserUseCase,
         verify: VerifyCredentialsUseCase,
-      ) => new UsersAccountDirectory(create, get, verify),
+      ) => new UsersAccountDirectory(create, get, hold, verify),
     },
     {
       provide: ACCESS_TOKENS,
@@ -131,6 +141,7 @@ const DAY_MS = 86_400_000;
         REFRESH_TOKEN_GENERATOR,
         TokenIssuer,
         CLOCK,
+        UNIT_OF_WORK,
       ],
       useFactory: (
         sessions: SessionRepository,
@@ -138,6 +149,7 @@ const DAY_MS = 86_400_000;
         refreshTokens: RefreshTokenGenerator,
         tokens: TokenIssuer,
         clock: Clock,
+        unitOfWork: UnitOfWork,
       ) =>
         new RefreshSessionUseCase(
           sessions,
@@ -145,15 +157,35 @@ const DAY_MS = 86_400_000;
           refreshTokens,
           tokens,
           clock,
+          unitOfWork,
         ),
     },
     {
       provide: LogoutUseCase,
-      inject: [SESSION_REPOSITORY, REFRESH_TOKEN_GENERATOR],
+      inject: [
+        SESSION_REPOSITORY,
+        ACCOUNT_DIRECTORY,
+        REFRESH_TOKEN_GENERATOR,
+        UNIT_OF_WORK,
+      ],
       useFactory: (
         sessions: SessionRepository,
+        accounts: AccountDirectory,
         refreshTokens: RefreshTokenGenerator,
-      ) => new LogoutUseCase(sessions, refreshTokens),
+        unitOfWork: UnitOfWork,
+      ) => new LogoutUseCase(sessions, accounts, refreshTokens, unitOfWork),
+    },
+    {
+      provide: PurgeExpiredSessionsUseCase,
+      inject: [SESSION_REPOSITORY, CLOCK],
+      useFactory: (sessions: SessionRepository, clock: Clock) =>
+        new PurgeExpiredSessionsUseCase(sessions, clock),
+    },
+    {
+      provide: SessionCleanupJob,
+      inject: [PurgeExpiredSessionsUseCase],
+      useFactory: (purge: PurgeExpiredSessionsUseCase) =>
+        new SessionCleanupJob(purge),
     },
     {
       provide: AuthenticateUseCase,

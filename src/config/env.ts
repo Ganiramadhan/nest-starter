@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -55,8 +56,7 @@ const ToList = () =>
       : (value as unknown),
   );
 
-// A browser sends an origin without a path or trailing slash, and CORS compares
-// it literally.
+// CORS compares origins literally: no path, no trailing slash.
 function isOrigin(value: unknown): boolean {
   if (typeof value !== 'string' || !URL.canParse(value)) return false;
   const url = new URL(value);
@@ -75,10 +75,35 @@ const IsCorsOriginList = () =>
     },
   });
 
-/**
- * Every environment variable the application reads. This class is the only
- * place where default values are defined.
- */
+const PROXY_RANGES = ['loopback', 'linklocal', 'uniquelocal'];
+
+function isProxyAddress(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  if (PROXY_RANGES.includes(value)) return true;
+
+  const [address, bits, ...rest] = value.split('/');
+  const version = isIP(address);
+  if (version === 0 || rest.length > 0) return false;
+  if (bits === undefined) return true;
+  // `/0` would trust every address, so any client could forge its IP.
+  return (
+    /^\d+$/.test(bits) &&
+    Number(bits) > 0 &&
+    Number(bits) <= (version === 4 ? 32 : 128)
+  );
+}
+
+const IsProxyList = () =>
+  ValidateBy({
+    name: 'isProxyList',
+    validator: {
+      validate: (value) => Array.isArray(value) && value.every(isProxyAddress),
+      defaultMessage: () =>
+        `TRUST_PROXY must be a comma-separated list of proxy IPs, CIDR ranges, or ${PROXY_RANGES.join(', ')}`,
+    },
+  });
+
+/** The only place where defaults are defined. */
 export class Env {
   @IsIn(NODE_ENVS)
   NODE_ENV: NodeEnv = 'development';
@@ -111,7 +136,7 @@ export class Env {
   @IsCorsOriginList()
   CORS_ORIGINS: string[] = [];
 
-  /** Requests allowed per client and route in each window. 0 disables it. */
+  /** Per client and route in each window. 0 disables all limits. */
   @ToInteger()
   @IsInt()
   @Min(0)
@@ -127,10 +152,11 @@ export class Env {
   @Min(1_024)
   BODY_LIMIT_BYTES: number = 1_048_576;
 
-  /** Enable only behind a proxy: clients can forge `X-Forwarded-For`. */
-  @ToBoolean()
-  @IsBoolean()
-  TRUST_PROXY: boolean = false;
+  /** `true` is rejected: any client could then forge its IP. */
+  @Transform(({ value }) => (value === 'false' ? '' : (value as unknown)))
+  @ToList()
+  @IsProxyList()
+  TRUST_PROXY: string[] = [];
 
   /** Defaults to `false` in production and `true` everywhere else. */
   @IsOptional()
@@ -162,6 +188,22 @@ export class Env {
 
   @ToBoolean()
   @IsBoolean()
+  DB_SSL: boolean = false;
+
+  @ToInteger()
+  @IsInt()
+  @Min(1)
+  @Max(1_000)
+  DB_POOL_MAX: number = 10;
+
+  /** Longest statement or idle transaction. 0 disables it. */
+  @ToInteger()
+  @IsInt()
+  @Min(0)
+  DB_TIMEOUT_MS: number = 30_000;
+
+  @ToBoolean()
+  @IsBoolean()
   DB_MIGRATIONS_RUN: boolean = false;
 
   @ToBoolean()
@@ -179,7 +221,11 @@ export class Env {
   })
   REDIS_URL: string = 'redis://localhost:6392';
 
-  /** Required on purpose: a default secret would let anyone forge tokens. */
+  @IsString()
+  @IsNotEmpty()
+  REDIS_KEY_PREFIX: string = 'nest-starter:';
+
+  /** No default: a known secret would let anyone forge tokens. */
   @MinLength(32, {
     message:
       'JWT_SECRET is required and must be at least 32 characters (try: openssl rand -base64 48)',
@@ -198,13 +244,11 @@ export class Env {
   @Max(365)
   REFRESH_TOKEN_TTL_DAYS: number = 30;
 
-  /** Limit for sign-up, login, refresh, and password changes. */
   @ToInteger()
   @IsInt()
   @Min(1)
   AUTH_RATE_LIMIT_MAX: number = 10;
 
-  /** Set together with `ADMIN_PASSWORD` to let the seeder create an admin. */
   @IsOptional()
   @IsEmail({}, { message: 'ADMIN_EMAIL must be a valid email address' })
   ADMIN_EMAIL?: string;
@@ -238,7 +282,7 @@ export function validateEnv(source: Record<string, unknown>): Env {
   );
   const env = plainToInstance(Env, input);
 
-  // Only constraint messages are reported, never values: some are secrets.
+  // Never report values: some are secrets.
   const problems = validateSync(env).flatMap((error) =>
     Object.values(error.constraints ?? {}),
   );
@@ -247,7 +291,6 @@ export function validateEnv(source: Record<string, unknown>): Env {
   }
   if (problems.length > 0) throw new EnvValidationError(problems);
 
-  // Defaults that depend on another variable.
   const production = env.NODE_ENV === 'production';
   env.LOG_FORMAT ??= production ? 'json' : 'text';
   env.SWAGGER_ENABLED ??= !production;

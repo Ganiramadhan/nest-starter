@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { EnvValidationError, validateEnv as validateStrict } from './env';
+import { parseEnv } from 'node:util';
+import { Env, EnvValidationError, validateEnv as validateStrict } from './env';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
 
-// Supplies the one required variable, so each test states only what it checks.
 const validateEnv = (source: Record<string, string>) =>
   validateStrict({ JWT_SECRET, ...source });
 
@@ -42,8 +42,26 @@ describe('validateEnv', () => {
     },
   );
 
-  it.each(['yes', '1', 'TRUE'])('rejects TRUST_PROXY=%j', (TRUST_PROXY) => {
-    expect(() => validateEnv({ TRUST_PROXY })).toThrow(EnvValidationError);
+  it.each(['', 'false'])('trusts no proxy with TRUST_PROXY=%j', (value) => {
+    expect(validateEnv({ TRUST_PROXY: value }).TRUST_PROXY).toEqual([]);
+  });
+
+  it('accepts proxy addresses, ranges, and named ranges', () => {
+    expect(
+      validateEnv({ TRUST_PROXY: 'loopback, 10.0.0.0/8, ::1, fd00::/8' })
+        .TRUST_PROXY,
+    ).toEqual(['loopback', '10.0.0.0/8', '::1', 'fd00::/8']);
+  });
+
+  it.each([
+    'true',
+    '1',
+    'proxy.local',
+    '0.0.0.0/0',
+    '10.0.0.0/33',
+    '10.0.0.0/8/1',
+  ])('rejects TRUST_PROXY=%j', (TRUST_PROXY) => {
+    expect(() => validateEnv({ TRUST_PROXY })).toThrow(/TRUST_PROXY must be/);
   });
 
   it.each([undefined, '', 'too-short'])(
@@ -92,25 +110,29 @@ describe('validateEnv', () => {
 });
 
 describe('documented defaults', () => {
-  // JWT_SECRET has no default.
   const { JWT_SECRET: _required, ...defaults } = validateEnv(
     {},
   ) as unknown as Record<string, string | number | boolean | undefined>;
 
-  it('keeps .env.example in sync with the code', () => {
-    const documented = [
-      ...readFileSync('.env.example', 'utf8').matchAll(/^# (\w+)=(.*)$/gm),
-    ];
+  const example = parseEnv(readFileSync('.env.example', 'utf8')) as Record<
+    string,
+    string
+  >;
 
-    expect(documented.map(([, key]) => key).sort()).toEqual(
-      expect.arrayContaining(Object.keys(defaults).sort()),
+  it('lists every variable in .env.example, none of them commented out', () => {
+    expect(Object.keys(example)).toEqual(
+      expect.arrayContaining(Object.keys(new Env())),
     );
-    for (const [, key, value] of documented) {
-      if (key in defaults) {
-        expect([key, String(defaults[key] ?? '')]).toEqual([key, value]);
-      }
-    }
   });
+
+  it.each(['development', 'production'])(
+    'changes nothing in %s when .env.example is used unchanged',
+    (NODE_ENV) => {
+      expect(validateEnv({ ...example, NODE_ENV, JWT_SECRET })).toEqual(
+        validateEnv({ NODE_ENV }),
+      );
+    },
+  );
 
   it('keeps Docker Compose fallbacks in sync with the code', () => {
     const fallbacks = readFileSync('docker-compose.yml', 'utf8').matchAll(

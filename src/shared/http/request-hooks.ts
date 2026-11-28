@@ -4,7 +4,6 @@ import { formatLog } from '../logging/format-log';
 import { runWithRequestContext } from '../logging/request-context';
 import { REQUEST_ID_HEADER } from './request-id';
 
-/** Echoes the request ID and makes it available to everything that logs. */
 export function registerRequestContext(app: NestFastifyApplication): void {
   const fastify = app.getHttpAdapter().getInstance();
 
@@ -14,7 +13,7 @@ export function registerRequestContext(app: NestFastifyApplication): void {
   });
 }
 
-/** One line per request. Query strings and bodies are never logged. */
+/** Never log query strings or bodies. */
 export function registerRequestLogging(app: NestFastifyApplication): void {
   const logger = new Logger('HTTP');
 

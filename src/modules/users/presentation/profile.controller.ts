@@ -32,7 +32,6 @@ const {
   UNAUTHORIZED,
 } = HttpStatus;
 
-/** What every signed-in user can do with their own account. */
 @ApiTags('Profile')
 @ApiBearerAuth()
 @ApiErrors(UNAUTHORIZED, TOO_MANY_REQUESTS, INTERNAL_SERVER_ERROR)
@@ -70,7 +69,7 @@ export class ProfileController {
   @ApiOperation({ summary: 'Change your password and end every session' })
   @ApiEnvelope()
   @ApiErrors(BAD_REQUEST, CONFLICT)
-  async password(
+  async updatePassword(
     @CurrentUser() user: Principal,
     @Body() body: ChangePasswordDto,
   ): Promise<void> {

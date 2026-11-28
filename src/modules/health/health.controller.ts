@@ -11,6 +11,7 @@ import { ApiEnvelope, ApiErrors } from '../../shared/http/api-docs.decorators';
 import { Public } from '../../shared/http/auth.decorators';
 import { ResponseMessage } from '../../shared/http/response-message.decorator';
 import { HealthService } from './health.service';
+import type { DependencyStatus } from './health.service';
 
 class LivenessResponse {
   @ApiProperty({ enum: ['ok'] })
@@ -19,15 +20,15 @@ class LivenessResponse {
 
 class DependencyChecks {
   @ApiProperty({ enum: ['up'] })
-  database: string;
+  database: DependencyStatus;
 
   @ApiProperty({ enum: ['up', 'down'] })
-  redis: string;
+  redis: DependencyStatus;
 }
 
 class ReadinessResponse {
   @ApiProperty({ enum: ['ok', 'degraded'] })
-  status: string;
+  status: 'ok' | 'degraded';
 
   @ApiProperty({ type: DependencyChecks })
   checks: DependencyChecks;
@@ -55,11 +56,11 @@ export class HealthController {
     description: 'Ready; status is degraded while Redis is down',
   })
   @ApiErrors(HttpStatus.SERVICE_UNAVAILABLE)
-  async ready() {
+  async ready(): Promise<ReadinessResponse> {
     const report = await this.health.checkReadiness();
     if (report.status === 'unavailable') {
       throw new ServiceUnavailableException('Database is unavailable');
     }
-    return report;
+    return { status: report.status, checks: report.checks };
   }
 }

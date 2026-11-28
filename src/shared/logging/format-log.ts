@@ -1,4 +1,3 @@
-/** Formats a log line as `event key=value`, quoting values when needed. */
 export function formatLog(
   event: string,
   fields: Record<string, string | number> = {},

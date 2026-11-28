@@ -7,7 +7,7 @@ import {
 import { AuthenticateUseCase } from '../application/use-cases/authenticate.use-case';
 import { InvalidAccessTokenError } from '../domain/auth.errors';
 
-/** Registered globally: a route is protected unless it is marked `Public`. */
+/** Global: routes are protected unless marked `Public`. */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(

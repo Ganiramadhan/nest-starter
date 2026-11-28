@@ -1,7 +1,7 @@
 {
   "name": "nest-starter",
   "version": "0.0.1",
-  "description": "NestJS starter kit with Clean Architecture",
+  "description": "NestJS starter template with Clean Architecture",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -9,6 +9,7 @@
   },
   "packageManager": "pnpm@10.12.1",
   "scripts": {
+    "init:project": "node scripts/init-project.mjs",
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",

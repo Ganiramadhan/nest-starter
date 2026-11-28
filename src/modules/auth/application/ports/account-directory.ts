@@ -1,6 +1,5 @@
 import type { Role } from '../../../../shared/kernel/role';
 
-/** What authentication needs to know about a user. */
 export interface Account {
   id: string;
   role: Role;
@@ -20,6 +19,8 @@ export interface AccountDirectory {
     password: string,
   ): Promise<Account | undefined>;
   findById(id: string): Promise<Account | undefined>;
+  /** Like `findById`, but blocks deletion until the unit of work ends. */
+  hold(id: string): Promise<Account | undefined>;
 }
 
 export const ACCOUNT_DIRECTORY = Symbol('ACCOUNT_DIRECTORY');

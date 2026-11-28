@@ -8,11 +8,10 @@ import type { SessionRepository } from './ports/session.repository';
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
-  /** Lifetime of the access token in seconds. */
+  /** In seconds. */
   expiresIn: number;
 }
 
-/** Starts a session: one access token plus one stored refresh token. */
 export class TokenIssuer {
   constructor(
     private readonly sessions: SessionRepository,
@@ -23,14 +22,18 @@ export class TokenIssuer {
     private readonly refreshTtlMs: number,
   ) {}
 
-  async issue(account: Account): Promise<TokenPair> {
+  /** Pass `familyId` to continue a login; without it, a new one starts. */
+  async issue(
+    account: Account,
+    familyId: string = this.ids.generate(),
+  ): Promise<TokenPair> {
     const now = this.clock.now();
     const refreshToken = this.refreshTokens.generate();
 
-    await this.sessions.deleteExpiredForUser(account.id, now);
     await this.sessions.insert({
       id: this.ids.generate(),
       userId: account.id,
+      familyId,
       tokenHash: this.refreshTokens.hash(refreshToken),
       tokenVersion: account.tokenVersion,
       createdAt: now,

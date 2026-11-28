@@ -1,13 +1,13 @@
-/** A refresh token that was issued to a user. Only its hash is kept. */
 export interface Session {
   id: string;
   userId: string;
+  /** Shared by a login and every token it is later exchanged for. */
+  familyId: string;
   tokenHash: string;
-  /** The user's token version when the token was issued. */
   tokenVersion: number;
   createdAt: Date;
   expiresAt: Date;
-  /** Set once the token has been exchanged. Using it again is suspicious. */
+  /** Set once exchanged; using it again is suspicious. */
   rotatedAt: Date | null;
 }
 

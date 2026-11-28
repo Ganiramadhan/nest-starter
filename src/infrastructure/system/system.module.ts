@@ -6,7 +6,6 @@ import { ID_GENERATOR, IdGenerator } from '../../shared/kernel/id-generator';
 const systemClock: Clock = { now: () => new Date() };
 const uuidGenerator: IdGenerator = { generate: () => randomUUID() };
 
-/** Real implementations of ports that tests may want to replace. */
 @Global()
 @Module({
   providers: [

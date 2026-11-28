@@ -12,17 +12,16 @@ import { validateEnv } from '../../src/config/env';
 import { seedAdmin } from '../../src/modules/users';
 import { CLOCK } from '../../src/shared/kernel/clock';
 
-/** Advances one second per call, so ordering by time is deterministic. */
+/** Ticks, so ordering by time is deterministic. */
 function tickingClock() {
   let time = Date.now();
   return { now: () => new Date((time += 1_000)) };
 }
 
-/** The real application, built the same way as in `main.ts`. */
 export async function startApp(
   variables: Record<string, string> = {},
 ): Promise<NestFastifyApplication> {
-  if (!process.env.DB_DATABASE?.startsWith('nest_starter_e2e_')) {
+  if (!process.env.DB_DATABASE?.includes('_e2e_')) {
     // Guards against running specs against a real database.
     throw new Error('Run e2e tests with `pnpm run test:e2e`');
   }

@@ -8,7 +8,6 @@ import {
 } from '../app.setup';
 import { validateEnv } from '../config/env';
 
-/** Boots test controllers with the same setup as the real application. */
 export async function createTestApp(
   metadata: ModuleMetadata,
   variables: Record<string, string> = {},

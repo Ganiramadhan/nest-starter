@@ -11,6 +11,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { IsString } from 'class-validator';
 import request from 'supertest';
 import { DomainError } from './shared/kernel/domain-error';
+import { toPaginatedResult } from './shared/http/pagination';
 import { ResponseMessage } from './shared/http/response-message.decorator';
 import { createTestApp } from './testing/create-test-app';
 
@@ -29,6 +30,14 @@ class ProbeController {
   @ResponseMessage('Probe created')
   create(@Body() body: ProbeDto) {
     return { label: body.label, isDto: body instanceof ProbeDto };
+  }
+
+  @Get('list')
+  list() {
+    return toPaginatedResult(
+      { items: [1, 2], page: 1, limit: 10, total: 5 },
+      (id) => ({ id }),
+    );
   }
 
   @Get('conflict')
@@ -71,6 +80,27 @@ describe('shared application setup', () => {
       code: 201,
       message: 'Probe created',
       data: { label: 'a', isDto: true },
+    });
+  });
+
+  it('puts the items of a list in data and the page in meta', async () => {
+    const response = await request(server())
+      .get('/api/v1/probe/list')
+      .expect(200);
+
+    expect(response.body).toEqual({
+      status: true,
+      code: 200,
+      message: 'Request successful',
+      data: [{ id: 1 }, { id: 2 }],
+      meta: {
+        page: 1,
+        limit: 10,
+        total: 5,
+        totalPages: 1,
+        hasNext: false,
+        hasPrevious: false,
+      },
     });
   });
 

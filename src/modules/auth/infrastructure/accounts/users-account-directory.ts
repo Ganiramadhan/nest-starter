@@ -1,6 +1,7 @@
 import {
   CreateUserUseCase,
   GetUserUseCase,
+  HoldUserUseCase,
   User,
   UserNotFoundError,
   VerifyCredentialsUseCase,
@@ -18,11 +19,11 @@ const toAccount = (user: User): Account => ({
   tokenVersion: user.tokenVersion,
 });
 
-/** Fills the auth port with the public API of the users module. */
 export class UsersAccountDirectory implements AccountDirectory {
   constructor(
     private readonly createUser: CreateUserUseCase,
     private readonly getUser: GetUserUseCase,
+    private readonly holdUser: HoldUserUseCase,
     private readonly checkCredentials: VerifyCredentialsUseCase,
   ) {}
 
@@ -39,6 +40,11 @@ export class UsersAccountDirectory implements AccountDirectory {
     password: string,
   ): Promise<Account | undefined> {
     const user = await this.checkCredentials.execute(email, password);
+    return user && toAccount(user);
+  }
+
+  async hold(id: string): Promise<Account | undefined> {
+    const user = await this.holdUser.execute(id);
     return user && toAccount(user);
   }
 

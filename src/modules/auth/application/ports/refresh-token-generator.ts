@@ -1,5 +1,4 @@
 export interface RefreshTokenGenerator {
-  /** A new unguessable token. */
   generate(): string;
   hash(token: string): string;
 }

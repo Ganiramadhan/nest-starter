@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { Env, validateEnv } from './env';
 
-/** Reads `.env` (without overriding real variables) and validates the result. */
+/** `.env` never overrides real variables. */
 export function loadEnv(): Env {
   if (existsSync('.env')) process.loadEnvFile('.env');
   return validateEnv(process.env);

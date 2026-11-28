@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
-import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { TransactionManager } from '../../infrastructure/database/transaction-manager';
 import { Clock, CLOCK } from '../../shared/kernel/clock';
 import { ID_GENERATOR, IdGenerator } from '../../shared/kernel/id-generator';
+import { UNIT_OF_WORK, UnitOfWork } from '../../shared/kernel/unit-of-work';
 import {
   PASSWORD_HASHER,
   PasswordHasher,
@@ -15,6 +16,7 @@ import { ChangePasswordUseCase } from './application/use-cases/change-password.u
 import { CreateUserUseCase } from './application/use-cases/create-user.use-case';
 import { DeleteUserUseCase } from './application/use-cases/delete-user.use-case';
 import { GetUserUseCase } from './application/use-cases/get-user.use-case';
+import { HoldUserUseCase } from './application/use-cases/hold-user.use-case';
 import { ListUsersUseCase } from './application/use-cases/list-users.use-case';
 import { UpdateUserUseCase } from './application/use-cases/update-user.use-case';
 import { VerifyCredentialsUseCase } from './application/use-cases/verify-credentials.use-case';
@@ -30,20 +32,27 @@ import { UsersController } from './presentation/users.controller';
   providers: [
     {
       provide: USER_REPOSITORY,
-      inject: [getRepositoryToken(UserOrmEntity)],
-      useFactory: (rows: Repository<UserOrmEntity>) =>
-        new TypeOrmUserRepository(rows),
+      inject: [TransactionManager],
+      useFactory: (database: TransactionManager) =>
+        new TypeOrmUserRepository(database),
     },
     { provide: PASSWORD_HASHER, useFactory: () => new ScryptPasswordHasher() },
     {
       provide: CreateUserUseCase,
-      inject: [USER_REPOSITORY, PASSWORD_HASHER, CLOCK, ID_GENERATOR],
+      inject: [
+        USER_REPOSITORY,
+        PASSWORD_HASHER,
+        CLOCK,
+        ID_GENERATOR,
+        UNIT_OF_WORK,
+      ],
       useFactory: (
         users: UserRepository,
         hasher: PasswordHasher,
         clock: Clock,
         ids: IdGenerator,
-      ) => new CreateUserUseCase(users, hasher, clock, ids),
+        unitOfWork: UnitOfWork,
+      ) => new CreateUserUseCase(users, hasher, clock, ids, unitOfWork),
     },
     {
       provide: GetUserUseCase,
@@ -57,14 +66,23 @@ import { UsersController } from './presentation/users.controller';
     },
     {
       provide: UpdateUserUseCase,
-      inject: [USER_REPOSITORY, CLOCK],
-      useFactory: (users: UserRepository, clock: Clock) =>
-        new UpdateUserUseCase(users, clock),
+      inject: [USER_REPOSITORY, CLOCK, UNIT_OF_WORK],
+      useFactory: (
+        users: UserRepository,
+        clock: Clock,
+        unitOfWork: UnitOfWork,
+      ) => new UpdateUserUseCase(users, clock, unitOfWork),
     },
     {
       provide: DeleteUserUseCase,
+      inject: [USER_REPOSITORY, UNIT_OF_WORK],
+      useFactory: (users: UserRepository, unitOfWork: UnitOfWork) =>
+        new DeleteUserUseCase(users, unitOfWork),
+    },
+    {
+      provide: HoldUserUseCase,
       inject: [USER_REPOSITORY],
-      useFactory: (users: UserRepository) => new DeleteUserUseCase(users),
+      useFactory: (users: UserRepository) => new HoldUserUseCase(users),
     },
     {
       provide: ChangePasswordUseCase,
@@ -82,6 +100,11 @@ import { UsersController } from './presentation/users.controller';
         new VerifyCredentialsUseCase(users, hasher),
     },
   ],
-  exports: [CreateUserUseCase, GetUserUseCase, VerifyCredentialsUseCase],
+  exports: [
+    CreateUserUseCase,
+    GetUserUseCase,
+    HoldUserUseCase,
+    VerifyCredentialsUseCase,
+  ],
 })
 export class UsersModule {}

@@ -19,6 +19,7 @@ import { CurrentUser, Roles } from '../../../shared/http/auth.decorators';
 import {
   ApiPaginationQuery,
   parsePagination,
+  toPaginatedResult,
 } from '../../../shared/http/pagination';
 import { ResponseMessage } from '../../../shared/http/response-message.decorator';
 import type { Principal } from '../../../shared/kernel/principal';
@@ -61,14 +62,17 @@ export class UsersController {
   @ApiOperation({ summary: 'Create a user' })
   @ApiEnvelope(UserResponse, { status: CREATED })
   @ApiErrors(BAD_REQUEST, CONFLICT)
-  async create(@Body() body: CreateUserDto) {
+  async create(@CurrentUser() actor: Principal, @Body() body: CreateUserDto) {
     return toUserResponse(
-      await this.createUser.execute({
-        email: body.email,
-        name: body.name,
-        password: body.password,
-        role: body.role ?? 'user',
-      }),
+      await this.createUser.execute(
+        {
+          email: body.email,
+          name: body.name,
+          password: body.password,
+          role: body.role ?? 'user',
+        },
+        actor.id,
+      ),
     );
   }
 
@@ -77,12 +81,11 @@ export class UsersController {
   @ApiOperation({ summary: 'List users, newest first' })
   @ApiPaginationQuery()
   @ApiEnvelope(UserResponse, { paginated: true })
-  async list(
-    @Query('limit') limit?: unknown,
-    @Query('offset') offset?: unknown,
-  ) {
-    const page = await this.listUsers.execute(parsePagination(limit, offset));
-    return { ...page, items: page.items.map(toUserResponse) };
+  async list(@Query('page') page?: unknown, @Query('limit') limit?: unknown) {
+    return toPaginatedResult(
+      await this.listUsers.execute(parsePagination(page, limit)),
+      toUserResponse,
+    );
   }
 
   @Get(':id')

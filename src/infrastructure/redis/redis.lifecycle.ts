@@ -21,8 +21,7 @@ export class RedisLifecycle implements OnModuleInit, OnApplicationShutdown {
     private readonly failures: RedisFailureLogger,
   ) {}
 
-  // Commands are rejected until the connection is ready, so wait for it before
-  // serving requests. An unavailable Redis must not block startup.
+  // Commands fail until ready. Waiting is capped so startup never blocks.
   async onModuleInit(): Promise<void> {
     await this.waitUntilReady();
 

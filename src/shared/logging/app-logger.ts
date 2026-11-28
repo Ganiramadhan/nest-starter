@@ -1,7 +1,7 @@
 import { ConsoleLogger, LogLevel } from '@nestjs/common';
 import { getRequestId } from './request-context';
 
-// Ordered from the most to the least severe.
+// Most to least severe.
 const LEVELS: LogLevel[] = [
   'fatal',
   'error',
@@ -24,7 +24,6 @@ interface AppLoggerOptions {
   colors: boolean;
 }
 
-/** Nest's console logger, with the current request ID added to every entry. */
 export class AppLogger extends ConsoleLogger {
   private readonly debugEnabled: boolean;
 

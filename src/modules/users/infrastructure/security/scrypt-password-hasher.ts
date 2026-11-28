@@ -27,10 +27,7 @@ function derive(
   });
 }
 
-/**
- * Stores `scrypt$N$r$p$salt$key`. Keeping the parameters with each hash lets
- * them be raised later without breaking existing passwords.
- */
+/** `scrypt$N$r$p$salt$key`: parameters can be raised later. */
 export class ScryptPasswordHasher implements PasswordHasher {
   async hash(password: string): Promise<string> {
     const salt = randomBytes(16);

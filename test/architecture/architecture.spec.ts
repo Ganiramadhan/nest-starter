@@ -75,6 +75,20 @@ describe('architecture rules', () => {
       "import { UsersModule } from '../users/users.module';",
     ],
     ['seed.ts', "import { x } from './modules/orders/domain/order';"],
+    [
+      'modules/orders/presentation/order.controller.ts',
+      "import { Repository } from 'typeorm';",
+    ],
+    [
+      'modules/orders/presentation/order.controller.ts',
+      "import { Redis } from 'ioredis';",
+    ],
+    [
+      'modules/orders/presentation/order.controller.ts',
+      "import { x } from '../../../infrastructure/redis/redis.tokens';",
+    ],
+    ['modules/orders/services/order.service.ts', 'export const x = 1;'],
+    ['modules/orders/order.service.ts', 'export const x = 1;'],
   ])('rejects in %s: %s', (file, source) => {
     expect(findViolations(file, source)).toHaveLength(1);
   });
@@ -93,6 +107,11 @@ describe('architecture rules', () => {
       "import { GetUser } from '../../users';",
     ],
     ['app.module.ts', "import { OrdersModule } from './modules/orders';"],
+    ['modules/orders/index.ts', "export * from './orders.module';"],
+    [
+      'modules/health/health.service.ts',
+      "import { DataSource } from 'typeorm';",
+    ],
   ])('allows in %s: %s', (file, source) => {
     expect(findViolations(file, source)).toEqual([]);
   });

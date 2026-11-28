@@ -7,21 +7,26 @@ import {
   Unique,
 } from 'typeorm';
 
+export const SESSION_USER_CONSTRAINT = 'fk_sessions_user';
+
 @Entity({ name: 'sessions' })
 @Unique('uq_sessions_token_hash', ['tokenHash'])
 export class SessionOrmEntity {
   @PrimaryColumn('uuid', { primaryKeyConstraintName: 'pk_sessions' })
   id: string;
 
-  // The target is named as a string so that this module does not import the
-  // internals of the users module. Deleting a user deletes their sessions.
+  // A string avoids importing the users module internals.
   @ForeignKey('UserOrmEntity', {
     onDelete: 'CASCADE',
-    name: 'fk_sessions_user',
+    name: SESSION_USER_CONSTRAINT,
   })
   @Index('idx_sessions_user_id')
   @Column({ name: 'user_id', type: 'uuid' })
   userId: string;
+
+  @Index('idx_sessions_family_id')
+  @Column({ name: 'family_id', type: 'uuid' })
+  familyId: string;
 
   @Column({ name: 'token_hash', type: 'varchar', length: 64 })
   tokenHash: string;

@@ -26,8 +26,7 @@ export class UserResponse {
   updatedAt: string;
 }
 
-// Fields are listed one by one so that nothing private, such as the password
-// hash, can reach a response by accident.
+// Explicit fields, so private data cannot leak.
 export function toUserResponse(user: User): UserResponse {
   return {
     id: user.id,

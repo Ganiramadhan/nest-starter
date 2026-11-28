@@ -6,7 +6,6 @@ interface RequestContext {
 
 const storage = new AsyncLocalStorage<RequestContext>();
 
-/** Everything started inside `callback`, async work included, sees `context`. */
 export function runWithRequestContext<T>(
   context: RequestContext,
   callback: () => T,

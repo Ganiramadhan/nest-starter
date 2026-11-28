@@ -3,10 +3,7 @@ import { InvalidAccessTokenError } from '../../domain/auth.errors';
 import type { AccessTokens } from '../ports/access-tokens';
 import type { AccountDirectory } from '../ports/account-directory';
 
-/**
- * Checks the account on every request, so deactivation, role changes, and
- * password changes take effect immediately instead of at token expiry.
- */
+/** Checked per request, so access changes apply immediately. */
 export class AuthenticateUseCase {
   constructor(
     private readonly accessTokens: AccessTokens,
