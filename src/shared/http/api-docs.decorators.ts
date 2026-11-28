@@ -64,6 +64,8 @@ export function ApiEnvelope(
 
 const ERROR_DESCRIPTIONS: Partial<Record<HttpStatus, string>> = {
   [HttpStatus.BAD_REQUEST]: 'Invalid request',
+  [HttpStatus.UNAUTHORIZED]: 'Missing or invalid credentials',
+  [HttpStatus.FORBIDDEN]: 'Not allowed',
   [HttpStatus.NOT_FOUND]: 'Resource not found',
   [HttpStatus.CONFLICT]: 'Conflicts with an existing resource',
   [HttpStatus.TOO_MANY_REQUESTS]: 'Rate limit exceeded',
