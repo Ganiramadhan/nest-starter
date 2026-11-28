@@ -18,7 +18,7 @@ const DEBUG_ONLY_CONTEXTS = new Set([
   'RouterExplorer',
 ]);
 
-export interface AppLoggerOptions {
+interface AppLoggerOptions {
   level: LogLevel;
   format: 'text' | 'json';
   colors: boolean;

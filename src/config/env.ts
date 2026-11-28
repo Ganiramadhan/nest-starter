@@ -16,10 +16,10 @@ import {
   validateSync,
 } from 'class-validator';
 
-export const NODE_ENVS = ['development', 'test', 'production'] as const;
-export type NodeEnv = (typeof NODE_ENVS)[number];
+const NODE_ENVS = ['development', 'test', 'production'] as const;
+type NodeEnv = (typeof NODE_ENVS)[number];
 
-export const LOG_LEVELS = [
+const LOG_LEVELS = [
   'fatal',
   'error',
   'warn',
@@ -27,10 +27,10 @@ export const LOG_LEVELS = [
   'debug',
   'verbose',
 ] as const;
-export type LogLevelName = (typeof LOG_LEVELS)[number];
+type LogLevelName = (typeof LOG_LEVELS)[number];
 
-export const LOG_FORMATS = ['text', 'json'] as const;
-export type LogFormat = (typeof LOG_FORMATS)[number];
+const LOG_FORMATS = ['text', 'json'] as const;
+type LogFormat = (typeof LOG_FORMATS)[number];
 
 // Anything that is not a plain integer is kept as is, so validation rejects it.
 const ToInteger = () =>

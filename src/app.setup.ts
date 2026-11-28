@@ -24,7 +24,7 @@ import { AppLogger } from './shared/logging/app-logger';
 
 // Shared by main.ts and the tests, so all of them run the same application.
 
-export const API_PREFIX = 'api';
+const API_PREFIX = 'api';
 export const DOCS_PATH = 'api/docs';
 
 /** Served at the root, without the API prefix and version. */

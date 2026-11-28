@@ -42,7 +42,7 @@ function locate(path: string): Location {
 }
 
 /** Every module specifier a file depends on, type-only imports included. */
-export function importsOf(source: string): string[] {
+function importsOf(source: string): string[] {
   return ts
     .preProcessFile(source, true, true)
     .importedFiles.map((file) => file.fileName);

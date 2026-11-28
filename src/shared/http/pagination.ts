@@ -2,8 +2,8 @@ import { applyDecorators } from '@nestjs/common';
 import { ApiQuery } from '@nestjs/swagger';
 import type { Pagination } from '../kernel/pagination';
 
-export const DEFAULT_LIMIT = 20;
-export const MAX_LIMIT = 100;
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
 
 // Query values come straight from the client and can be strings, arrays, or
 // objects. Anything that is not a safe integer falls back to the default.

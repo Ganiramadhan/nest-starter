@@ -7,7 +7,7 @@ import { formatLog } from '../../shared/logging/format-log';
 
 const CHECK_TIMEOUT_MS = 2_000;
 
-export type DependencyStatus = 'up' | 'down';
+type DependencyStatus = 'up' | 'down';
 
 export interface ReadinessReport {
   /** `degraded`: Redis is down. `unavailable`: PostgreSQL is down. */

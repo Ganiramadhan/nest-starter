@@ -65,7 +65,6 @@
     "prettier": "^3.4.2",
     "supertest": "^7.0.0",
     "ts-jest": "^29.4.0",
-    "ts-node": "^10.9.2",
     "typescript": "^6.0.2"
   },
   "pnpm": {

@@ -7,7 +7,7 @@ import { EmailTakenError } from '../../domain/user.errors';
 import type { PasswordHasher } from '../ports/password-hasher';
 import type { UserRepository } from '../ports/user.repository';
 
-export interface CreateUserInput {
+interface CreateUserInput {
   email: string;
   name: string;
   password: string;

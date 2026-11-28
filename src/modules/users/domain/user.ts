@@ -6,7 +6,7 @@ export const USER_NAME_MAX_LENGTH = 120;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export interface UserSnapshot {
+interface UserSnapshot {
   id: string;
   email: string;
   name: string;

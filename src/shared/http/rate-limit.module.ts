@@ -7,7 +7,7 @@ export const AuthRateLimit = Reflector.createDecorator<true>({
   transform: () => true,
 });
 
-export interface RateLimitOptions {
+interface RateLimitOptions {
   /** 0 disables rate limiting. */
   max: number;
   /** Limit for routes marked with `AuthRateLimit`. */
