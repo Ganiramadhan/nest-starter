@@ -180,7 +180,6 @@ export class Env {
   REDIS_URL: string = 'redis://localhost:6392';
 
   /** Required on purpose: a default secret would let anyone forge tokens. */
-  @IsString()
   @MinLength(32, {
     message:
       'JWT_SECRET is required and must be at least 32 characters (try: openssl rand -base64 48)',
