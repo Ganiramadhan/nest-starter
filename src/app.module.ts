@@ -3,7 +3,9 @@ import { createConfigModule } from './config/app-config.module';
 import type { Env } from './config/env';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { SystemModule } from './infrastructure/system/system.module';
 import { HealthModule } from './modules/health';
+import { ItemsModule } from './modules/items';
 import { RateLimitModule } from './shared/http/rate-limit.module';
 
 @Module({})
@@ -19,7 +21,9 @@ export class AppModule {
         }),
         DatabaseModule.register(env),
         RedisModule,
+        SystemModule,
         HealthModule,
+        ItemsModule,
       ],
     };
   }

@@ -175,6 +175,12 @@ export class Env {
     message: 'REDIS_URL must be a redis:// or rediss:// URL',
   })
   REDIS_URL: string = 'redis://localhost:6392';
+
+  // Used by the sample `items` module. 0 disables its cache.
+  @ToInteger()
+  @IsInt()
+  @Min(0)
+  ITEMS_CACHE_TTL_SECONDS: number = 60;
 }
 
 export class EnvValidationError extends Error {
